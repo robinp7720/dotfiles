@@ -1,6 +1,7 @@
 use crate::{
     auth::{self, Action, Event},
     config::{Config, State},
+    motion::{self, MotionBin},
     session::{self, Session},
 };
 use gtk4::{self as gtk, gdk, gio, glib, prelude::*};
@@ -48,6 +49,10 @@ struct Ui {
     window: gtk::ApplicationWindow,
     backgrounds: RefCell<Vec<gtk::ApplicationWindow>>,
     monitor_handlers: RefCell<Vec<(gdk::Monitor, glib::SignalHandlerId)>>,
+    entrances: Vec<MotionBin>,
+    response_motion: MotionBin,
+    submit_motion: MotionBin,
+    form_motion: MotionBin,
 }
 fn label(text: &str, class: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
@@ -96,7 +101,7 @@ impl Ui {
                 && !self.power_busy.get(),
         );
         self.power.set_sensitive(!busy && !complete);
-        self.spinner.set_spinning(busy);
+        self.spinner.set_spinning(busy && !motion::reduced_motion());
         self.spinner.set_visible(busy);
         self.submit.set_label(if phase == Phase::Idle {
             "Sign in"
@@ -142,6 +147,7 @@ impl Ui {
                 } else {
                     self.visible.text().to_string()
                 };
+                self.submit_motion.activate();
                 self.clear();
                 self.notice.borrow_mut().clear();
                 self.retry_error.borrow_mut().take();
@@ -195,6 +201,9 @@ impl Ui {
                     Phase::Visible
                 });
                 self.prompt_status();
+                if self.retry_error.borrow().is_none() {
+                    self.response_motion.prompt();
+                }
                 if secret {
                     self.secret.grab_focus();
                 } else {
@@ -221,6 +230,10 @@ impl Ui {
             Event::Started => {
                 self.clear();
                 self.phase(Phase::Complete);
+                self.submit.set_icon_name("object-select-symbolic");
+                self.submit
+                    .update_property(&[gtk::accessible::Property::Label("Signed in")]);
+                self.form_motion.success();
                 if self.preview {
                     self.message(
                         "Preview complete — no session was started. Close the preview to finish.",
@@ -257,6 +270,7 @@ impl Ui {
                 self.begin();
                 self.retry_error.replace(Some(message.clone()));
                 self.message(&message, true);
+                self.response_motion.reject();
             }
             Event::Failed(message) => {
                 self.cancelling.set(false);
@@ -397,8 +411,8 @@ fn install_css(display: &gdk::Display, config: &Config) {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
     );
     if let Some(settings) = gtk::Settings::default() {
-        let update = move |settings: &gtk::Settings| {
-            reduced.load_from_string(if settings.is_gtk_enable_animations() {
+        let update = move |_: &gtk::Settings| {
+            reduced.load_from_string(if !motion::reduced_motion() {
                 ""
             } else {
                 "* { transition: none; animation: none; }"
@@ -409,11 +423,20 @@ fn install_css(display: &gdk::Display, config: &Config) {
     }
 }
 pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, preview: bool) {
+    build(app, config, sessions, preview);
+}
+
+fn build(
+    app: &gtk::Application,
+    config: Config,
+    sessions: Vec<Session>,
+    preview: bool,
+) -> Option<Rc<Ui>> {
     let display = gdk::Display::default().expect("A Wayland display is required");
     if !gtk4_layer_shell::is_supported() {
         eprintln!("The compositor must support Wayland layer shell");
         app.quit();
-        return;
+        return None;
     }
     install_css(&display, &config);
     let window = gtk::ApplicationWindow::builder()
@@ -461,7 +484,8 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     };
     tick();
     glib::timeout_add_seconds_local(1, tick);
-    root.append(&header);
+    let header_motion = MotionBin::new(&header);
+    root.append(&header_motion);
     let spacer = box_(gtk::Orientation::Vertical, 0);
     spacer.set_vexpand(true);
     root.append(&spacer);
@@ -493,14 +517,17 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     username.set_visible(user_names.is_empty());
     username.update_property(&[gtk::accessible::Property::Label("Username")]);
     form.append(&username);
+    let response = box_(gtk::Orientation::Vertical, 12);
     let prompt = label("Password", "caption");
-    form.append(&prompt);
+    response.append(&prompt);
     let secret = gtk::PasswordEntry::builder().show_peek_icon(true).build();
     secret.update_property(&[gtk::accessible::Property::Label("Authentication response")]);
-    form.append(&secret);
+    response.append(&secret);
     let visible = gtk::Entry::new();
     visible.update_property(&[gtk::accessible::Property::Label("Authentication response")]);
-    form.append(&visible);
+    response.append(&visible);
+    let response_motion = MotionBin::new(&response);
+    form.append(&response_motion);
     let caps = label("Caps Lock is on", "warning");
     caps.set_visible(false);
     if let Some(keyboard) = display.default_seat().and_then(|seat| seat.keyboard()) {
@@ -516,8 +543,9 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     submit.add_css_class("primary");
     submit.set_hexpand(true);
     let cancel = gtk::Button::with_label("Cancel");
-    actions.append(&submit);
-    actions.append(&cancel);
+    let submit_motion = MotionBin::button(&submit);
+    actions.append(&submit_motion);
+    actions.append(&MotionBin::button(&cancel));
     form.append(&actions);
     let feedback = box_(gtk::Orientation::Horizontal, 8);
     let spinner = gtk::Spinner::new();
@@ -530,7 +558,8 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     feedback.append(&spinner);
     feedback.append(&status);
     form.append(&feedback);
-    root.append(&form);
+    let form_motion = MotionBin::new(&form);
+    root.append(&form_motion);
     let spacer = box_(gtk::Orientation::Vertical, 0);
     spacer.set_vexpand(true);
     root.append(&spacer);
@@ -566,8 +595,8 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     let confirm = gtk::Button::with_label("Confirm");
     confirm.add_css_class("destructive");
     let dismiss = gtk::Button::with_label("Cancel");
-    confirm_actions.append(&confirm);
-    confirm_actions.append(&dismiss);
+    confirm_actions.append(&MotionBin::button(&confirm));
+    confirm_actions.append(&MotionBin::button(&dismiss));
     confirmation.append(&confirm_text);
     confirmation.append(&confirm_actions);
     power.append(&power_row);
@@ -579,7 +608,8 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
             "preview",
         ));
     }
-    root.append(&footer);
+    let footer_motion = MotionBin::new(&footer);
+    root.append(&footer_motion);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -615,6 +645,10 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
         window,
         backgrounds: RefCell::new(Vec::new()),
         monitor_handlers: RefCell::new(Vec::new()),
+        entrances: vec![header_motion, form_motion.clone(), footer_motion],
+        response_motion,
+        submit_motion,
+        form_motion,
     });
     for (title, action) in [
         ("Suspend", "suspend"),
@@ -623,7 +657,7 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     ] {
         let button = gtk::Button::with_label(title);
         button.set_hexpand(true);
-        power_row.append(&button);
+        power_row.append(&MotionBin::button(&button));
         let weak = Rc::downgrade(&ui);
         let confirmation = confirmation.clone();
         let confirm_text = confirm_text.clone();
@@ -648,7 +682,8 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
                 confirmation.set_visible(true);
                 // Focus cancellation by default, so a repeated Enter cannot confirm.
                 if let Some(row) = confirmation.last_child()
-                    && let Some(cancel) = row.last_child()
+                    && let Some(wrapper) = row.last_child()
+                    && let Some(cancel) = wrapper.first_child()
                 {
                     // Focus after the newly revealed row has been allocated so
                     // GtkViewport can scroll it into view on short screens.
@@ -674,7 +709,9 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     let power_focus = power_row.clone();
     dismiss.connect_clicked(move |_| {
         confirmation_copy.set_visible(false);
-        if let Some(button) = power_focus.first_child() {
+        if let Some(wrapper) = power_focus.first_child()
+            && let Some(button) = wrapper.first_child()
+        {
             button.grab_focus();
         }
     });
@@ -723,10 +760,17 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
     let weak = Rc::downgrade(&ui);
     let power_focus = power_row.clone();
     keys.connect_key_pressed(move |_, key, _, _| {
+        if let Some(ui) = weak.upgrade() {
+            for entrance in &ui.entrances {
+                entrance.settle_entrance();
+            }
+        }
         if key == gdk::Key::Escape {
             if confirmation.is_visible() {
                 confirmation.set_visible(false);
-                if let Some(button) = power_focus.first_child() {
+                if let Some(wrapper) = power_focus.first_child()
+                    && let Some(button) = wrapper.first_child()
+                {
                     button.grab_focus();
                 }
             } else if let Some(ui) = weak.upgrade() {
@@ -737,6 +781,27 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
         glib::Propagation::Proceed
     });
     ui.window.add_controller(keys);
+    let clicks = gtk::GestureClick::new();
+    clicks.set_propagation_phase(gtk::PropagationPhase::Capture);
+    clicks.set_button(0);
+    let weak = Rc::downgrade(&ui);
+    clicks.connect_pressed(move |_, _, _, _| {
+        if let Some(ui) = weak.upgrade() {
+            for entrance in &ui.entrances {
+                entrance.settle_entrance();
+            }
+        }
+    });
+    ui.window.add_controller(clicks);
+    if let Some(settings) = gtk::Settings::default() {
+        let weak = Rc::downgrade(&ui);
+        settings.connect_gtk_enable_animations_notify(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                let busy = matches!(ui.phase.get(), Phase::Busy | Phase::Starting);
+                ui.spinner.set_spinning(busy && !motion::reduced_motion());
+            }
+        });
+    }
     let weak = Rc::downgrade(&ui);
     display.monitors().connect_items_changed(move |_, _, _, _| {
         if let Some(ui) = weak.upgrade() {
@@ -744,17 +809,22 @@ pub fn start(app: &gtk::Application, config: Config, sessions: Vec<Session>, pre
         }
     });
     ui.phase(Phase::Idle);
+    for (index, entrance) in ui.entrances.iter().enumerate() {
+        entrance.entrance(index as f64 * 45.0);
+    }
     ui.monitors();
     if ui.sessions.is_empty() {
         ui.message("No desktop sessions are installed.", true);
     } else {
         ui.begin();
     }
+    let receiver_ui = ui.clone();
     glib::MainContext::default().spawn_local(async move {
         while let Ok(event) = events.recv().await {
-            ui.event(event);
+            receiver_ui.event(event);
         }
     });
+    Some(ui)
 }
 fn run_power(ui: &Rc<Ui>, action: &str) {
     if !["suspend", "reboot", "poweroff"].contains(&action) {
@@ -794,4 +864,171 @@ fn run_power(ui: &Rc<Ui>, action: &str) {
             ui.message(&message, !message.is_empty());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    #[ignore = "requires an explicitly isolated Wayland compositor"]
+    fn animated_preview_interactions() {
+        assert_eq!(
+            std::env::var("WAYLAND_DISPLAY").unwrap(),
+            std::env::var("GREETER_TEST_WAYLAND_DISPLAY").unwrap()
+        );
+        gtk::init().unwrap();
+        let app = gtk::Application::builder()
+            .application_id("me.robindecker.GreeterMotionTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(None::<&gio::Cancellable>).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            temp.path().join("test.desktop"),
+            "[Desktop Entry]\nName=Motion test\nExec=/bin/true\n",
+        )
+        .unwrap();
+        let config = Config {
+            session_dirs: vec![temp.path().into()],
+            state: temp.path().join("state.json"),
+            ..Config::default()
+        };
+        let sessions = session::discover(&config.session_dirs);
+        let ui = build(&app, config.clone(), sessions, true).unwrap();
+        let advance = |ms| {
+            let end = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < end {
+                while glib::MainContext::default().pending() {
+                    glib::MainContext::default().iteration(false);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let focused = |widget: &gtk::Widget| {
+            gtk::prelude::GtkWindowExt::focus(&ui.window)
+                .is_some_and(|focus| focus == *widget || focus.is_ancestor(widget))
+        };
+        advance(100);
+        assert!(ui.phase.get() == Phase::Secret);
+        for _ in 0..2 {
+            ui.secret.set_text("wrong");
+            ui.submit();
+            ui.submit(); // A repeated activation while busy must be ignored.
+            advance(100);
+            assert!(ui.phase.get() == Phase::Secret);
+            assert!(ui.status.text().contains("Authentication failed"));
+            assert!(ui.secret.text().is_empty());
+            assert!(focused(ui.secret.upcast_ref()));
+        }
+        ui.secret.set_text("otp");
+        ui.submit();
+        advance(60);
+        assert!(ui.phase.get() == Phase::Visible);
+        assert!(focused(ui.visible.upcast_ref()));
+        ui.cancel();
+        advance(60);
+        assert!(ui.phase.get() == Phase::Idle);
+        ui.begin();
+        advance(60);
+        ui.secret.set_text("disconnect");
+        ui.submit();
+        advance(60);
+        assert!(ui.phase.get() == Phase::Idle);
+        assert!(ui.status.text().contains("disconnected"));
+        assert!(ui.secret.text().is_empty());
+        assert!(focused(ui.submit.upcast_ref()));
+        // The animated wrappers must preserve default focus on the safe action.
+        let restart = ui
+            .power
+            .first_child()
+            .unwrap()
+            .first_child()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .first_child()
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        for _ in 0..16 {
+            if focused(restart.upcast_ref()) {
+                break;
+            }
+            ui.window.child_focus(gtk::DirectionType::TabForward);
+            advance(10);
+        }
+        assert!(
+            focused(restart.upcast_ref()),
+            "Tab traversal skipped the wrapped power buttons"
+        );
+        restart.emit_clicked();
+        advance(100);
+        let confirmation = ui.power.last_child().unwrap();
+        let dismiss = confirmation
+            .last_child()
+            .unwrap()
+            .last_child()
+            .unwrap()
+            .first_child()
+            .unwrap()
+            .downcast::<gtk::Button>()
+            .unwrap();
+        assert!(focused(dismiss.upcast_ref()));
+        // GTK scrolls the focused row smoothly; focus itself must already be set.
+        advance(300);
+        let bounds = dismiss.compute_bounds(&ui.window).unwrap();
+        assert!(
+            bounds.y() >= 0.0 && bounds.y() + bounds.height() <= ui.window.height() as f32,
+            "Confirmation did not scroll into view: {bounds:?}"
+        );
+        if ui.window.height() < 600
+            && let Ok(directory) = std::env::var("GREETER_TEST_ARTIFACT_DIR")
+        {
+            let path = std::path::Path::new(&directory).join("motion-scaled-confirmation.png");
+            let monitor = ui.window.monitor().unwrap().connector().unwrap();
+            assert!(
+                std::process::Command::new("grim")
+                    .args(["-s", "1", "-o", monitor.as_str()])
+                    .arg(path)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        dismiss.emit_clicked();
+        advance(30);
+        assert!(!confirmation.is_visible());
+        restart.emit_clicked();
+        advance(60);
+        assert!(
+            std::process::Command::new("wtype")
+                .args(["-k", "Escape"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        advance(60);
+        assert!(
+            !confirmation.is_visible(),
+            "Escape did not dismiss confirmation"
+        );
+        ui.begin();
+        advance(60);
+        ui.secret.set_text("success");
+        ui.submit();
+        advance(100);
+        assert!(ui.phase.get() == Phase::Complete);
+        assert_eq!(
+            ui.submit.icon_name().as_deref(),
+            Some("object-select-symbolic")
+        );
+        advance(750);
+        assert!(!config.state.exists(), "Preview persisted a session");
+        for window in app.windows() {
+            window.close();
+        }
+        advance(30);
+    }
 }

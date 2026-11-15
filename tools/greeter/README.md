@@ -44,6 +44,43 @@ without desktop startup commands. A separate Wayland socket alone does not
 isolate user systemd: without these flags, starting/exiting a nested compositor
 can replace the live activation environment and stop the live desktop services.
 
+## Interaction motion
+
+The clock, form, and footer enter with a short staggered slide and fade. Buttons
+have a small spring return; new prompts slide in, rejected answers nudge the
+response area, and accepted launch shows a checkmark while the form lifts into
+the existing fade. Motion never delays authentication or focus. Pressing a key
+or pointer button settles the entrance immediately. Interrupted effects continue
+from their current position; settled and unmapped widgets release their frame
+callbacks. The wallpaper stays static.
+
+GTK's animation setting and `SHELL_SESSION_REDUCED_MOTION=1` cover all of these
+interactions, CSS transitions, the spinner, and the session curtain. Disabling
+GTK animations during a movement settles it immediately; pending status text
+remains visible.
+
+In the isolated compositor environment described above, also run:
+
+```sh
+# Export XDG_RUNTIME_DIR, WAYLAND_DISPLAY, HYPRLAND_INSTANCE_SIGNATURE from
+# the matching GREETER_TEST_* values. Each GTK test needs its own process.
+cargo test --locked --manifest-path tools/greeter/Cargo.toml motion::tests::gtk_motion_lifecycle -- --ignored --test-threads=1
+cargo test --locked --manifest-path tools/greeter/Cargo.toml ui::tests::animated_preview_interactions -- --ignored --test-threads=1
+python3 tests/greeter_motion_wayland_smoke.py
+```
+
+Repeat the two GTK tests with `SHELL_SESSION_REDUCED_MOTION=1`. The motion test
+checks actual transforms, pointer targeting, interrupted and repeated effects,
+callback cleanup, and switching GTK animations off mid-flight. The UI test covers
+retry focus, additional prompts, cancellation, simulated service failure,
+power-confirmation focus and scrolling, and preview success without persistence.
+Run it on a short/scaled output too. The screenshot test checks intermediate
+entrance frames and a static reduced-motion entrance; set
+`GREETER_TEST_ARTIFACT_DIR` to save the captures.
+
+See the [captured entrance](../../artifacts/shell-greeter/motion-entrance.gif)
+and [verification notes](../../artifacts/shell-greeter/README.md).
+
 ## Session handoff
 
 After greetd acknowledges session launch, the greeter fades every output to black

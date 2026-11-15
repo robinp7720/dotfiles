@@ -1,5 +1,6 @@
 mod auth;
 mod config;
+mod motion;
 mod session;
 mod transition;
 mod ui;

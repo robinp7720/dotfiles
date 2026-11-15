@@ -1,5 +1,6 @@
 //! Cosmetic handoff between independent greeter and desktop compositors.
 //! Authentication has already succeeded before the greeter calls this module.
+use crate::motion::reduced_motion;
 use gtk4::{self as gtk, gdk, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::{
@@ -17,11 +18,6 @@ use std::{
 const FADE_OUT: f64 = 0.24;
 const FADE_IN: f64 = 0.32;
 const MAX_COVER: Duration = Duration::from_secs(4);
-
-fn reduced_motion() -> bool {
-    std::env::var("SHELL_SESSION_REDUCED_MOTION").as_deref() == Ok("1")
-        || gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations())
-}
 
 fn smooth(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);

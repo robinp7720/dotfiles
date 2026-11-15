@@ -98,7 +98,19 @@ All outputs display the wallpaper used for Matugen's palette. Generation publish
 a validated image/color pair atomically under `/var/cache/shell-greeter`; the
 pre-login process never needs access to the user's home. Missing assets use the
 bundled neutral surface and palette. Controls use 160 ms color changes and pending
-indicators. After accepted login, all outputs fade to black in 240 ms; Hyprland
+indicators. The greeter deliberately adds a small playful exception to the core
+shell's restrained motion: clock, form, and footer enter upward by 12 px over
+280 ms with 45 ms staggering; any key or pointer press settles that entrance.
+Buttons press downward 1 px and spring back over 180 ms. New authentication
+prompts reveal over 160 ms with 6 px travel; rejected answers nudge only the
+response area by at most 4 px for 240 ms. These effects preserve focus and input,
+run only on events, and never delay authentication. An acknowledged launch shows
+a checkmark and lifts the form 6 px alongside the existing fade. GTK reduced
+motion or `SHELL_SESSION_REDUCED_MOTION=1` settles all movements immediately,
+disables CSS transitions and the pending spinner's rotation, and leaves status
+text visible. The wallpaper stays static.
+
+After accepted login, all outputs fade to black in 240 ms; Hyprland
 reveals the ready wallpaper and bar over 320 ms, with a four-second readiness
 timeout. Both compositors keep an uncovered black background across the handoff.
 The curtain takes no input or keyboard focus. GTK reduced motion (or

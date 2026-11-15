@@ -63,8 +63,8 @@ with tempfile.TemporaryDirectory(prefix='greeter-protocol-') as directory:
         data = json.dumps(value).encode()
         conn.sendall(struct.pack('=I', len(data)) + data)
 
-    def key(*args):
-        time.sleep(.2)
+    def key(*args, delay=.2):
+        time.sleep(delay)
         subprocess.run(['wtype', *args], env=env, check=True)
 
     def capture(name):
@@ -93,8 +93,9 @@ with tempfile.TemporaryDirectory(prefix='greeter-protocol-') as directory:
                     if attempt:
                         time.sleep(.2)
                         capture('greeter-retry.png')
-                    key('test-only-wrong-password')
-                    key('-k', 'Return')
+                    # Type during entrance/retry motion; duplicate activation is ignored.
+                    key('test-only-wrong-password', delay=.04)
+                    key('-k', 'Return', '-k', 'Return', delay=0)
                     assert receive(conn) == {'type': 'post_auth_message_response',
                                              'response': 'test-only-wrong-password'}
                     send(conn, {'type': 'error', 'error_type': 'auth_error',

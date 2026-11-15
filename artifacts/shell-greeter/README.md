@@ -1,5 +1,27 @@
 # Native greeter verification
 
+## Playful interactions — 2026-11-15
+
+- `motion-entrance.gif` and `motion-entrance.png`: captured GTK entrance frames,
+  showing the staggered clock, form, and footer reveal.
+- `motion-login.png`: settled greeter with the installed wallpaper and palette.
+- `motion-scaled-confirmation.png`: 640×400 logical output at 2× scale;
+  confirmation scrolls into view and Cancel retains initial focus.
+
+Captured in isolated Hyprland with a private runtime directory and user-systemd
+integration disabled. Authentication and power actions were simulated. The GTK
+motion test checks allocation transforms and pointer picking, interruption,
+repeated activation, callback cleanup, and immediate reduced-motion changes.
+The UI test covers rejected answers, additional prompts, cancellation, service
+failure, safe confirmation focus, and accepted preview launch. Both run with
+normal and reduced motion. The fake-greetd integration additionally types during
+entrance motion and sends duplicate Enter presses while authentication is busy.
+The session-transition test checks all-output coverage, intermediate fade
+frames, readiness timeout, and reduced motion.
+
+These checks do not establish physical PAM login or VT/display handoff. That
+acceptance check still requires a real login/logout after installation.
+
 ## Authentication retry fix — 2026-11-13
 
 `auth-retry.png` shows the real GTK client after a rejected password: the error
