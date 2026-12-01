@@ -246,6 +246,6 @@ tooltip {
   border-bottom: 1px solid @luma_outline_variant;
   background-color: @luma_surface;
 }
-.launcher-accessory, .launcher-hints, .launcher-level-value {
+.launcher-accessory, .launcher-level-value {
   font-family: "0xProto", monospace;
 }

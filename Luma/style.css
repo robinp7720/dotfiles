@@ -29,13 +29,6 @@ button.launcher-mode:checked {
   color: @luma_primary;
 }
 
-.launcher-hints {
-  color: @luma_on_surface_variant;
-  font-size: 12px;
-  padding: 12px 4px 0;
-  border-top: 1px solid @luma_outline_variant;
-}
-
 .launcher-entry,
 .launcher-row,
 button.launcher-mode,
