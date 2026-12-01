@@ -111,8 +111,8 @@ for tool in bar launcher tv-mode greeter wallpaper-adapter; do
 done
 
 "$DIR/scripts/build_greeter_handoff.sh"
-echo "Building Hyprland swipe-event plugin"
-make -C "$DIR/tools/hypr-swipe-events" all
+echo "Building and installing Hyprland gesture plugins"
+"$DIR/scripts/install_hyprland_plugins.sh"
 
 # Create symlinks for dotfiles
 link_path "$DIR/zshrc" "$HOME/.zshrc"
@@ -220,9 +220,6 @@ else
 fi
 
 remove_managed_symlink "$HOME/.local/bin/rofi" "$DIR/scripts/rofi_wrapper.sh"
-
-make -C "$DIR/tools/hypr-swipe-events" install \
-  "PLUGIN_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/hyprland/plugins"
 
 # Link user systemd units
 mkdir -p "$HOME/.config/systemd/user"

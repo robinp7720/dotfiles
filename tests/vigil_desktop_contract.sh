@@ -81,9 +81,12 @@ make_setup_fixture() {
 
   cp "$ROOT/scripts/configure_luma_wallpapers.sh" "$repo_root/scripts/configure_luma_wallpapers.sh"
 
-  # Setup orchestration fixtures must not clone/build the real display backend.
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$repo_root/scripts/build_greeter_handoff.sh"
-  chmod +x "$repo_root/scripts/build_greeter_handoff.sh"
+  # Desktop link tests stub the native builds exercised by setup_build_test.sh.
+  local script
+  for script in build_greeter_handoff.sh install_hyprland_plugins.sh; do
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$repo_root/scripts/$script"
+    chmod +x "$repo_root/scripts/$script"
+  done
 
   touch \
     "$repo_root/scripts/launch_kitty.sh" \

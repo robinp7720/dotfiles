@@ -28,8 +28,8 @@ if [[ ! -f "$HYMISSION/CMakeLists.txt" ]]; then
 fi
 cmake -S "$HYMISSION" -B "$HYMISSION/build-cmake" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$HYMISSION/build-cmake" --clean-first --target hymission hymission-search-input -j 4
+# This last build must succeed before either installed plugin changes.
+make -C "$ROOT/tools/hypr-swipe-events" install PLUGIN_DIR="$PLUGIN_DIR"
 install_plugin "$HYMISSION/build-cmake/libhymission.so" hymission
 install -Dm755 "$HYMISSION/build-cmake/hymission-search-input" "$HOME/.local/bin/hymission-search-input"
-
-make -C "$ROOT/tools/hypr-swipe-events" install PLUGIN_DIR="$PLUGIN_DIR"
-printf 'Plugins installed in %s. Restart Hyprland to load them.\n' "$PLUGIN_DIR"
+printf 'Plugins installed in %s for the installed Hyprland version.\n' "$PLUGIN_DIR"

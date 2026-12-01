@@ -34,7 +34,7 @@ cd ~/.dotfiles
 ./setup.sh
 ```
 
-`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the local Hyprland swipe-event plugin. Install the build dependencies listed above and the plugin development dependencies below before running setup. A build failure stops setup before it changes installed configuration or services.
+`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the Hymission overview and swipe-event plugins for the installed Hyprland version. Install the build dependencies listed above and the plugin development dependencies below before running setup. A build failure stops setup before it changes installed configuration or services.
 
 After building, setup links supported configuration under `~/.config`, exposes binaries under `~/.local/bin`, installs user units, reloads the user daemon, and installs the root-owned greeter executable and greetd configuration when `sudo` is available. Greeter system backups live under `/var/backups/shell-greeter`; installation does not restart an active login session. Existing non-symlink paths are moved to timestamped backups. Links managed by older versions for removed desktop stacks are cleaned up without touching foreign paths.
 
@@ -57,8 +57,8 @@ overview always reserves room for window search. The fork adds a
 `forceall_only_active_monitor` option that keeps the wide side on one monitor
 and a `search_enabled` option that removes search and its header. With an
 upstream build, the config falls back to the same scopes on discrete swipes
-that do not follow the fingers, and search stays. Build the fork, its
-`hymission-search-input` helper, and the local swipe-event plugin with:
+that do not follow the fingers, and search stays. To rebuild both plugins and
+the `hymission-search-input` helper after a Hyprland upgrade, run
 
 ```bash
 ./scripts/install_hyprland_plugins.sh
@@ -67,15 +67,14 @@ that do not follow the fingers, and search stays. Build the fork, its
 Plugins must be rebuilt against the headers matching the installed Hyprland.
 The build requires `make`, CMake, a C++23 compiler, GTK 4, gtk4-layer-shell,
 libadwaita, and development files for Hyprland, Pixman, libdrm, Pango/Cairo,
-libinput, libudev, Wayland, xkbcommon, and Lua. Setup builds and installs only
-the swipe-event plugin, so run the installer for hymission. Restart Hyprland
-after installing plugins.
+libinput, libudev, Wayland, xkbcommon, and Lua. If the running Hyprland
+matches the build, `hyprctl reload` loads a previously skipped plugin.
+Plugins already in use pick up their rebuild at the next session start.
 
-After upgrading Hyprland, rebuild the local plugins. The Lua config skips
-plugins whose build ABI does not match the running compositor, including local
-binaries without an `.abi` file; stale plugins can crash inside their static
-initializers before their own version checks run. The installer checks
-development headers and writes the ABI files only after successful builds.
+The Lua config loads only plugins with a matching build ABI. Stale plugins
+can crash during static initialization before their own version checks run.
+The installer checks the development headers and writes a `.so.abi` file
+for each successfully built local plugin.
 A compatible local hymission build takes precedence over a Hyprpm copy.
 
 Restart the session after initial installation. When migrating an existing Hyprland session from `.conf` to Lua, use `hyprctl reload full-reset` once to switch parsers. Individual changes can be applied with `hyprctl reload`, `systemctl --user restart vigil.service`, or `systemctl --user restart awww-daemon.service awww-wallpaper.service`.
