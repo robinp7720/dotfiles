@@ -68,8 +68,10 @@ Both CSS files reload while Luma is running. Keep generated colors and panel
 styling in `matugen/templates/luma.css`, and stable interaction overrides in
 `Luma/style.css`. Removing both overrides restores Luma's original appearance.
 
-The bar uses a near-neutral dark rail with a small wallpaper tint and a single
-bottom hairline. Launcher, workspace strip, and system controls have 6 px vertical
+The bar and launcher use a near-neutral surface with a small wallpaper tint in
+both light and dark palettes. The rail follows the logical width of each output
+when its size, scale, or orientation changes. One hairline marks its bottom edge.
+Launcher, workspace strip, and system controls have 6 px vertical
 clearance; workspace buttons have no vertical margins or horizontal padding so
 the native moving marker matches the entire tab. Accent fills mark the active
 workspace; the launcher and clock use quieter fills. No vertical cell dividers.
@@ -78,13 +80,17 @@ colors. CPU/memory and keyboard layout live in quick settings; AI usage, network
 Bluetooth, audio, power, notifications, and time remain on the primary rail.
 
 Luma uses a 20 px panel inset, a compact search field, unframed icons, and a tinted
-selected row with a fixed-width leading accent. Thin dividers separate filters
-and hints; hover must preserve the selected row fill.
+selected row with a fixed-width leading accent. The mode picker aligns names and
+prefixes in two columns and marks the active mode with a check. Additional source
+filters appear beneath the tabs when results span multiple filterable sources.
 
-Quick settings shares the neutral rail backplate. Its header and footer use thin
-dividers; enabled tiles have a restrained accent fill, with unframed icons and
-compact square switches. Level tracks are 6 px with distinct 12 px handles while
-the interactive scale remains at least 28 px tall. Selected device rows use a
+Quick settings shares the neutral rail backplate. The page title, local date,
+and footer stay visible as the page scrolls between their dividers. Opening Luma
+from the footer keeps the search on that display. Sentence-case headings group
+the controls. Enabled tiles have a restrained accent fill,
+unframed icons, and compact square switches. Level tracks in Vigil and Luma are
+6 px with distinct 12 px handles and an interactive area at least 28 px tall.
+Selected device rows use a
 leading accent, and power profiles use an inset underline. Use window-scoped
 selectors so GTK button defaults cannot override transparent navigation buttons.
 

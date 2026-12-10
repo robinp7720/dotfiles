@@ -29,6 +29,68 @@ button.launcher-mode:checked {
   color: @luma_primary;
 }
 
+menubutton.current-mode button.launcher-mode {
+  color: @luma_primary;
+  border-bottom-color: @luma_primary;
+}
+
+.launcher-mode-popover > contents {
+  padding: 8px;
+  background: @luma_surface;
+  border: 1px solid @luma_outline_variant;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.launcher-mode-popover entry {
+  min-height: 36px;
+  margin-bottom: 4px;
+  background: @luma_surface_high;
+  border: 1px solid @luma_outline_variant;
+  border-radius: 0;
+}
+
+.launcher-mode-popover entry:focus-within {
+  outline: 2px solid @luma_primary;
+  outline-offset: -2px;
+}
+
+button.launcher-mode-choice {
+  min-height: 32px;
+  padding: 2px 12px;
+  background: @luma_surface;
+  color: @luma_on_surface;
+  border: 0;
+  border-radius: 0;
+}
+
+button.launcher-mode-choice:hover,
+button.launcher-mode-choice:focus-visible {
+  background: @luma_surface_high;
+  color: @luma_on_surface;
+}
+
+button.launcher-mode-choice:checked {
+  background: mix(@luma_surface, @luma_primary, 0.14);
+}
+
+.launcher-mode-prefix {
+  color: @luma_on_surface_variant;
+  font: 12px "0xProto", monospace;
+}
+
+button.launcher-source-filter {
+  min-height: 28px;
+  padding: 0 8px;
+  color: @luma_on_surface_variant;
+  background: mix(@luma_surface, @luma_on_surface, 0.06);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 12px;
+}
+button.launcher-source-filter:hover { background: @luma_surface_high; }
+
 .launcher-entry,
 .launcher-row,
 button.launcher-mode,
@@ -42,6 +104,8 @@ button.launcher-mode,
 }
 
 button.launcher-mode:focus-visible,
+button.launcher-mode-choice:focus-visible,
+button.launcher-source-filter:focus-visible,
 .launcher-context-open:focus-visible {
   outline: 2px solid @luma_primary;
   outline-offset: -2px;
