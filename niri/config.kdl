@@ -327,6 +327,7 @@ layout {
 // See the binds section below for more spawn examples.
 
 spawn-sh-at-startup "~/.dotfiles/scripts/start_desktop_services.sh niri"
+spawn-at-startup "Luma" "--background"
 
 spawn-at-startup "~/.dotfiles/scripts/album_art_watcher.sh"
 spawn-at-startup "~/.dotfiles/scripts/start_codex_self_improve_service.sh"

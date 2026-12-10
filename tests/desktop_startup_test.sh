@@ -11,6 +11,11 @@ import sys
 import tempfile
 
 root = Path(sys.argv[1])
+for path, command in (
+    ('hypr/hyprland-config/startup.lua', 'hl.exec_cmd("Luma --background")'),
+    ('niri/config.kdl', 'spawn-at-startup "Luma" "--background"'),
+):
+    assert (root / path).read_text().count(command) == 1, path
 services = {
     'vigil.service', 'awww-daemon.service', 'awww-wallpaper.service',
     'hypridle.service', 'cliphist.service',

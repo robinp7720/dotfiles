@@ -15,6 +15,7 @@ end
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("~/.dotfiles/scripts/start_desktop_services.sh hyprland")
+    hl.exec_cmd("Luma --background")
     hl.exec_cmd("~/.dotfiles/scripts/album_art_watcher.sh &")
     hl.exec_cmd("setsid -f ~/.dotfiles/scripts/center_tws_login.sh")
     hl.exec_cmd("firefox")
