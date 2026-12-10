@@ -7,6 +7,7 @@
 include "outputs.kdl"
 
 environment {
+    BROWSER "firefox"
     QT_QPA_PLATFORM "wayland"
     AQ_DRM_DEVICES "/dev/dri/card2:/dev/dri/card1"
 }

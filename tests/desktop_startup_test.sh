@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         env.update(
             PATH=f'{bin_dir}:{env["PATH"]}',
             STARTUP_TEST_STATE=str(state_path), STARTUP_TEST_FAIL=fail,
-            WAYLAND_DISPLAY='wayland-new', XDG_CURRENT_DESKTOP=compositor,
+            WAYLAND_DISPLAY='wayland-new', XDG_CURRENT_DESKTOP=compositor, BROWSER='firefox',
             HYPRLAND_INSTANCE_SIGNATURE='hyprland-new', NIRI_SOCKET='/run/niri-new',
         )
         if missing:
@@ -100,6 +100,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         assert state['calls'] == expected + ['reset-failed', 'restart'], state
         assert set(state['started_units']) == services, state
         imported = state['environment']
+        assert imported['BROWSER'] == 'firefox', imported
         assert imported['WAYLAND_DISPLAY'] == 'wayland-new', imported
         assert 'DISPLAY' not in imported, imported
         if compositor == 'hyprland':

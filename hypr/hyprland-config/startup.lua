@@ -1,6 +1,7 @@
 local _, module_path = ...
 local dir = (module_path or debug.getinfo(1, "S").source:sub(2)):match("(.*/)")
 
+hl.env("BROWSER", "firefox")
 hl.env("SSH_AUTH_SOCK", assert(os.getenv("XDG_RUNTIME_DIR"), "XDG_RUNTIME_DIR is required") .. "/gcr/ssh")
 
 -- nwg-displays and the mode scripts write this watched Lua module.
