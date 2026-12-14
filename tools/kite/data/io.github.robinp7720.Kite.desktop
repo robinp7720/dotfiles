@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Kite Mail
+GenericName=Email Client
+Comment=Read and send email with GNOME Online Accounts
+Exec=kite-mail
+Icon=io.github.robinp7720.Kite
+Terminal=false
+Categories=Network;Email;GTK;
+Keywords=mail;inbox;imap;gnome;
+StartupNotify=true
+Actions=Sample;
+
+[Desktop Action Sample]
+Name=Explore a sample inbox
+Exec=kite-mail --demo

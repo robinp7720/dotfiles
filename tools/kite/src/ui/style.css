@@ -1,0 +1,125 @@
+.kite {
+  --ink: #202338;
+  --quiet: #656b82;
+  --line: #e4e6f0;
+  --paper: #ffffff;
+  --list: #fafbfe;
+  --rail: #f0f1f9;
+  --hover: #eaeaf6;
+  --active: #e1e3ff;
+  --tint: #efefff;
+  --violet: #5146ca;
+  --accent-bg-color: #5b51d7;
+  --accent-fg-color: #fff;
+  --accent-color: var(--violet);
+  --gold: #c48414;
+  color: var(--ink);
+  background: var(--list);
+  font-family: Cantarell, "Adwaita Sans", sans-serif;
+  font-size: 15px;
+}
+.kite.dark {
+  --ink: #f2f1fc;
+  --quiet: #b0b3ca;
+  --line: #353749;
+  --paper: #1d1e29;
+  --list: #212332;
+  --rail: #191a27;
+  --hover: #303044;
+  --active: #373657;
+  --tint: #2e2e4c;
+  --violet: #b7b2ff;
+  --accent-bg-color: #6a60df;
+  --gold: #f7c057;
+}
+.kite .subtle { color: var(--quiet); }
+.kite .topbar { min-height: 60px; padding: 0 14px; }
+.kite .topbar button.flat { min-width: 32px; min-height: 32px; padding: 2px; border-radius: 8px; color: var(--quiet); }
+.kite .topbar button.flat:hover { background-color: var(--hover); color: var(--ink); }
+.kite windowcontrols { margin-left: 6px; }
+.kite .topbar image { -gtk-icon-size: 17px; }
+.kite .topbar .gold, .kite .gold { color: var(--gold); }
+.kite .mail-status { padding: 44px 20px; }
+.kite .section-title { font-size: 1.12em; font-weight: 700; }
+.kite .welcome { margin: 0 24px 70px; }
+.kite .welcome-title { font-size: 2.15em; letter-spacing: -0.8px; font-weight: 800; }
+.kite .intro { font-size: 1.08em; margin: 0 12px 14px; }
+.kite button.provider { padding: 15px 20px; background: var(--paper); border: 1px solid var(--line); box-shadow: none; border-radius: 12px; }
+.kite button.provider:hover { background: var(--hover); }
+.kite button.provider image { color: var(--violet); -gtk-icon-size: 19px; }
+.kite button.provider image:last-child { color: var(--quiet); -gtk-icon-size: 14px; }
+.kite .sample { color: var(--violet); margin-top: 6px; }
+.kite .settings { padding: 20px; }
+.kite .rail { background: var(--rail); border-right: 1px solid var(--line); }
+.kite .brand { font-size: 1.28em; font-weight: 800; letter-spacing: -0.5px; }
+.kite button.compose { margin: 12px 18px 22px; min-height: 42px; padding: 0 12px; border-radius: 10px; font-weight: 700; }
+.kite .folders { margin: 0 12px; }
+.kite .folder { padding: 8px 14px; min-height: 24px; font-weight: 500; border-radius: 8px; }
+.kite .folder image { color: var(--quiet); -gtk-icon-size: 17px; }
+.kite .folder.current { background: var(--active); font-weight: 700; }
+.kite .folder.current, .kite .folder.current image {color: var(--violet);}
+.kite .count { font-size: .85em; font-weight: 700; }
+.kite .folder-title { margin: 22px 14px 6px; font-size: .87em; font-weight: 700; }
+.kite .folder .color-0 {color: #ac71cd;}
+.kite .folder .color-1 {color: #419a9e;}
+.kite .folder .color-2 {color: #da9257;}
+.kite .folder .color-3 {color: #9082d7;}
+.kite button.account { margin: 12px; padding: 12px 8px; }
+.kite .account image { color: var(--quiet); }
+.kite .account .sender {font-size: .96em;}
+.kite .avatar { border-radius: 50%; font-size: .87em; font-weight: 700; }
+.kite .avatar.large {font-size: 1.05em;}
+.kite .tint-0 {background: #ffe2cd; color:#91451f;}
+.kite .tint-1 {background: #d6efeb; color:#14625d;}
+.kite .tint-2 {background: #fadddf; color:#94395b;}
+.kite .tint-3 {background: #dee7ff; color:#3556a3;}
+.kite .tint-4 {background: #e9dcfa; color:#64429f;}
+.kite .tint-5 {background: #f8edc8; color:#845820;}
+.kite .tint-6 {background: #dcecd0; color:#3e6e2b;}
+.kite .messages, .kite .messages list {background: var(--list);}
+.kite .mailbox-title {font-size:1.55em; letter-spacing:-.6px; font-weight:800;}
+.kite .messages .query {margin: 4px 18px 11px; background: var(--rail); border-radius: 9px; padding: 6px 12px; min-height: 25px; box-shadow:none; }
+.kite .messages .query image { color: var(--quiet); }
+.kite .filters { padding: 0 18px 13px; border-bottom: 1px solid var(--line); }
+.kite .filters button { border-radius: 7px; color: var(--quiet); padding: 4px 12px; min-height: 21px; font-size: .89em; font-weight: 600;}
+.kite .filters button:checked { background: var(--active); color: var(--violet); }
+.kite .messages row { padding: 0; border-radius: 0; color: var(--ink); outline-offset: -2px; }
+.kite .messages row:hover { background: var(--hover); }
+.kite .messages row:selected { background: var(--tint); }
+.kite .message { border-left: 3px solid transparent; padding: 14px 18px 14px 15px; border-bottom: 1px solid var(--line); }
+.kite .messages row:selected .message { border-left-color: var(--accent-bg-color); }
+.kite .sender { font-weight: 700; font-size: 1em; }
+.kite .time { font-size: .82em; font-variant-numeric: tabular-nums; }
+.kite .snippet, .kite .address { font-size: .91em; }
+.kite .subject { font-size: .96em; }
+.kite .unread .subject { font-weight: 700; }
+.kite .unread-dot { min-height: 7px; min-width: 7px; border-radius: 50%; background-color: var(--accent-bg-color); }
+.kite .more { margin: 12px; color: var(--violet); }
+.kite .reading {background:var(--paper); border-left: 1px solid var(--line);}
+.kite .reading .topbar {border-bottom: 1px solid var(--line); }
+.kite .letter { margin: 28px 36px 36px; }
+.kite .headline { font-size: 1.8em; font-weight: 800; letter-spacing: -.6px; }
+.kite .author { margin: 22px 0 0; }
+.kite .author .sender { font-size: 1.07em; }
+.kite .recipients { margin: 3px 0 0 56px; }
+.kite .letter separator { background-color:var(--line); margin: 20px 0; }
+.kite .body-text { font-size: 1.07em; line-height: 1.23; }
+.kite .attachment { margin: 22px 0 0; padding: 0; background: var(--list); border: 1px solid var(--line); border-radius: 12px; }
+.kite .attachment:hover { background: var(--tint); border-color: var(--violet); }
+.kite .file-name { font-size: .93em; font-weight:600; }
+.kite .file-info { padding: 10px 14px; }
+.kite .file-info image { color: var(--violet); }
+.kite .responses {margin-top: 24px;}
+.kite .responses button { border-radius: 8px; background: var(--rail); padding: 8px 16px; }
+.kite .responses button.reply { color: var(--violet); background: var(--tint); }
+.kite .responses button:hover { background: var(--active); }
+.kite .compose-sheet { padding: 0 22px; background:var(--paper); }
+.kite .compose-sheet .field { padding: 5px 0; border-bottom:1px solid var(--line); }
+.kite .compose-sheet entry { background: transparent; padding: 5px; }
+.kite .compose-sheet .error { margin: 8px 0; }
+.kite .compose-sheet textview, .kite .compose-sheet textview text { background:var(--paper); color:var(--ink); }
+.kite .compose-footer { border-top: 1px solid var(--line); padding: 10px 0; }
+.kite .compact .letter { margin: 20px; }
+.kite .compact .headline { font-size: 1.55em; }
+.kite .compact .topbar { padding: 0 6px; }
+.kite .compact .topbar button.flat { min-width: 29px; }

@@ -1,0 +1,22 @@
+[package]
+name = "kite-mail"
+version = "0.1.0"
+edition = "2024"
+description = "A GTK mail client for GNOME Online Accounts"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.8", features = ["v1_7"] }
+anyhow = "1"
+async-channel = "2"
+base64 = "0.22"
+chrono = "0.4"
+gtk = { package = "gtk4", version = "0.10", features = ["v4_18"] }
+imap = { version = "3.0.0-alpha.15", default-features = false }
+native-tls = "0.2"
+imap-proto = "0.16"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "native-tls"] }
+mail-parser = { version = "0.11", features = ["full_encoding"] }
+zeroize = "1"
+
+[build-dependencies]
+pkg-config = "0.3"
