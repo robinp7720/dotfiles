@@ -40,7 +40,7 @@ elif name == 'cargo':
     tool = manifest.parent.name
     if os.environ.get('SETUP_TEST_FAIL') == tool:
         sys.exit(17)
-    for binary in {'bar': ['vigil'], 'launcher': ['Luma', 'luma-mail-eds'], 'tv-mode': ['tv-mode'], 'greeter': ['shell-greeter'], 'wallpaper-adapter': ['luma-wallpaper-dotfiles']}[tool]:
+    for binary in {'bar': ['vigil'], 'kite': ['kite-mail'], 'launcher': ['Luma', 'luma-mail-eds'], 'tv-mode': ['tv-mode'], 'greeter': ['shell-greeter'], 'wallpaper-adapter': ['luma-wallpaper-dotfiles']}[tool]:
         output = target / 'release' / binary
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text('#!/usr/bin/env bash\nexit 0\n')
@@ -92,11 +92,12 @@ def check(failure='', missing_submodule='', upgrade=False):
         (repo / 'scripts/build_greeter_handoff.sh').chmod(0o755)
         (repo / 'zshrc').touch()
         (home / '.zshrc').write_text('original shell config\n')
-        for tool in ('bar', 'launcher', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hypr-swipe-events', 'hymission'):
+        for tool in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hypr-swipe-events', 'hymission'):
             directory = repo / 'tools' / tool
             directory.mkdir(parents=True)
             if tool != missing_submodule and tool != 'hypr-swipe-events':
                 (directory / ('CMakeLists.txt' if tool == 'hymission' else 'Cargo.toml')).touch()
+        shutil.copytree(root / 'tools/kite/data', repo / 'tools/kite/data')
         plugins = base / 'data/hyprland/plugins'
         if upgrade or failure:
             plugins.mkdir(parents=True)
@@ -125,14 +126,17 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert not (plugins / 'hypr-swipe-events.so').exists()
         else:
             assert result.returncode == 0, result.stderr
-            for binary in ('vigil', 'Luma', 'luma-mail-eds', 'tv-mode', 'luma-wallpaper-dotfiles', 'hymission-search-input'):
+            for binary in ('vigil', 'Luma', 'luma-mail-eds', 'kite-mail', 'tv-mode', 'luma-wallpaper-dotfiles', 'hymission-search-input'):
                 assert (home / '.local/bin' / binary).is_file(), binary
+            for folder, suffix in [('applications', 'desktop'), ('icons/hicolor/scalable/apps', 'svg')]:
+                asset = base / 'data' / folder / f'io.github.robinp7720.Kite.{suffix}'
+                assert asset.is_file() and asset.resolve() == repo / 'tools/kite/data' / asset.name
             assert (home / '.config/Luma/style.css').is_file()
             assert (home / '.config/Luma/style.css').resolve() == repo / 'Luma/style.css'
             assert (plugins / 'hypr-swipe-events.so').is_file()
             assert (plugins / 'hymission.so').read_text() == 'built overview'
             assert (plugins / 'hymission.so.abi').read_text() == 'test-abi\n'
-            assert len([line for line in commands if line.startswith('cargo ')]) == 5
+            assert len([line for line in commands if line.startswith('cargo ')]) == 6
             assert any(line.startswith('git ') for line in commands) == bool(missing_submodule)
             assert len(list(home.glob('.zshrc.bak.*'))) == 1
 
@@ -140,7 +144,7 @@ check()
 check(upgrade=True)
 for submodule in ('bar', 'launcher', 'hymission'):
     check(missing_submodule=submodule)
-for failure in ('bar', 'launcher', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hymission', 'hypr-swipe-events'):
+for failure in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hymission', 'hypr-swipe-events'):
     check(failure=failure)
 print('Setup builds every tool, initializes missing submodules, and preserves installation on build failure.')
 PY

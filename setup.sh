@@ -103,7 +103,7 @@ for tool in bar launcher; do
   fi
 done
 
-for tool in bar launcher tv-mode greeter wallpaper-adapter; do
+for tool in bar launcher kite tv-mode greeter wallpaper-adapter; do
   echo "Building $tool (release)"
   cargo build --release --locked --bins \
     --manifest-path "$DIR/tools/$tool/Cargo.toml" \
@@ -172,6 +172,7 @@ mkdir -p "$HOME/.local/bin"
 scripts=(
   "scripts/launch_kitty.sh:kitty"
   "scripts/preview.sh:preview"
+  "tools/kite/target/release/kite-mail:kite-mail"
   "tools/wallpaper-adapter/target/release/luma-wallpaper-dotfiles:luma-wallpaper-dotfiles"
 )
 
@@ -185,6 +186,12 @@ for script_pair in "${scripts[@]}"; do
   link_path "$src" "$target"
   echo "Linked $target -> $src"
 done
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+kite_id="io.github.robinp7720.Kite"
+mkdir -p "$data_home/applications" "$data_home/icons/hicolor/scalable/apps"
+link_path "$DIR/tools/kite/data/$kite_id.desktop" "$data_home/applications/$kite_id.desktop"
+link_path "$DIR/tools/kite/data/$kite_id.svg" "$data_home/icons/hicolor/scalable/apps/$kite_id.svg"
 
 if [[ -x "$DIR/tools/launcher/target/release/Luma" ]]; then
   link_path "$DIR/tools/launcher/target/release/Luma" "$HOME/.local/bin/Luma"

@@ -1,12 +1,13 @@
 # Robin's Dotfiles
 
-Personal configuration for a Wayland desktop built around Hyprland and Niri. The repository installs compositor configuration, a generated visual theme, lock and login surfaces, helper scripts, and four native tools: Vigil, Luma, TV mode, and the shell greeter.
+Personal configuration for a Wayland desktop built around Hyprland and Niri. The repository installs compositor configuration, a generated visual theme, lock and login surfaces, helper scripts, Vigil, Luma, Kite Mail, TV mode, and the shell greeter.
 
 ## Highlights
 
 - **Hyprland and Niri** share the same launch, lock, wallpaper, and cockpit workflows.
 - **Vigil** is the always-visible desktop cockpit and notification server. It provides workspaces, urgent context, quick settings, timers, media, notifications, volume/brightness and idle-lock displays, and monitor-aware control-center placement.
 - **Luma** is the command palette for applications, files, windows, passwords, system controls, and Vigil handoffs.
+- **[Kite Mail](tools/kite/README.md)** uses GTK 4 and GNOME Online Accounts to read and send email. Run `kite-mail --demo` for a sample inbox.
 - **Dynamic Matugen themes** cover Vigil, Luma, Hyprland, Hyprlock, Niri, Kitty, TV mode, and the native shell greeter.
 - **Focused-output locking** renders a privacy-bounded Hyprlock dashboard with calendar, timer, media, network, power, and notification-count context.
 - **Controller-first TV mode** temporarily moves the session to the TV and restores the previous monitor and service state afterwards.
@@ -18,6 +19,7 @@ The configuration targets Arch Linux or a derivative. Core runtime dependencies 
 - Desktop: `hyprland`, `niri`, `hypridle`, `hyprlock`, `hyprsunset`, `kitty`
 - Login: `greetd`, the bundled Rust shell greeter, `python-gobject`, `gdk-pixbuf2`; `xorg-xinit` and `xorg-server` for X11 sessions
 - Desktop services: `pipewire`, `wireplumber`, `networkmanager`, `bluez`, `power-profiles-daemon`, `polkit-gnome`
+- For Kite Mail, install `gnome-online-accounts`, `libadwaita`, `adwaita-icon-theme`, `openssl` and a Secret Service provider such as `gnome-keyring`.
 - Helpers: `bash`, `python`, `jq`, `playerctl`, `pactl`, `wpctl`, `brightnessctl`, `notify-send`, `grim`, `slurp`, `wl-copy`, `wl-paste`, `cliphist`
 - Shell preview: `fzf`, `eza`, `bat`; setup installs the tracked `preview` helper
 - Theming and wallpaper: `matugen`, `awww`
@@ -34,7 +36,7 @@ cd ~/.dotfiles
 ./setup.sh
 ```
 
-`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the Hymission overview and swipe-event plugins for the installed Hyprland version. Install the build dependencies listed above and the plugin development dependencies below before running setup. A build failure stops setup before it changes installed configuration or services.
+`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, Kite Mail, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the Hymission overview and swipe-event plugins for the installed Hyprland version. Install the build dependencies listed above and the plugin development dependencies below before running setup. A build failure stops setup before it changes installed configuration or services.
 
 After building, setup links supported configuration under `~/.config`, exposes binaries under `~/.local/bin`, installs user units, reloads the user daemon, and installs the root-owned greeter executable and greetd configuration when `sudo` is available. Greeter system backups live under `/var/backups/shell-greeter`; installation does not restart an active login session. Existing non-symlink paths are moved to timestamped backups. Links managed by older versions for removed desktop stacks are cleaned up without touching foreign paths.
 
@@ -92,6 +94,7 @@ Restart the session after initial installation. When migrating an existing Hyprl
 - `tools/bar`, `tools/launcher` — Vigil and Luma Git submodules
 - `tools/hymission` — Git submodule with the Mission Control overview plugin fork
 - `tools/logiops` — Git submodule with the Logitech device support fork; built and installed separately from `setup.sh`
+- `tools/kite` — GTK 4 mail client, desktop entry and icon
 - `tools/tv-mode` — controller-first couch-session tool
 - `tools/greeter` — Rust/GTK4 login surface using greetd IPC
 - `tv-mode/` — TV-mode configuration and theme
