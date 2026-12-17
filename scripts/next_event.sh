@@ -290,7 +290,8 @@ else:
         elif mode == "agenda_json" and end_date:
             end_epoch = epoch(end_date)
         elif mode == "agenda_json" and not start_time:
-            end_epoch = start_epoch + 86400
+            # The next local midnight can be 23 or 25 hours away.
+            end_epoch = epoch(f"{start_date} +1 day")
         else:
             end_epoch = start_epoch
         title = summary.split(",", 1)[0]
