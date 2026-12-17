@@ -129,15 +129,19 @@ run_codex() {
 }
 read_report() {
   local report="$1"
-  # Validate structure first so a valid failure retains the agent's explanation.
-  jq -e '
+  # Require one report. A trailing blank after real checks is harmless, but
+  # blank entries alone must never pass for a nonempty validation list.
+  jq -se '
+    select(length == 1) | .[0] |
     type == "object" and
     (keys == ["files", "status", "summary", "title", "validation"]) and
     (.status == "changed" or .status == "no_change" or .status == "failed") and
     (.title | type == "string" and length > 0 and (test("[\\r\\n]") | not)) and
     (.summary | type == "string" and length > 0) and
-    ([.files, .validation] | all(type == "array" and all(type == "string" and length > 0)))
-  ' "$report" >/dev/null || fail "Invalid report during $PHASE"
+    (.files | type == "array" and all(type == "string" and length > 0)) and
+    (.validation | type == "array" and all(type == "string") and
+      (length == 0 or any(test("\\S"))))
+  ' "$report" >/dev/null 2>>"$LOG_FILE" || fail "Invalid report during $PHASE"
   [[ "$(jq -r .status "$report")" != failed ]] || fail "$PHASE: $(jq -r .summary "$report")"
 }
 clean() {

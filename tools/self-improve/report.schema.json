@@ -6,7 +6,7 @@
     "title": {"type": "string", "pattern": "^[^\\r\\n]+$"},
     "summary": {"type": "string"},
     "files": {"type": "array", "items": {"type": "string"}},
-    "validation": {"type": "array", "items": {"type": "string"}}
+    "validation": {"type": "array", "items": {"type": "string", "pattern": "\\S"}}
   },
   "required": ["status", "title", "summary", "files", "validation"]
 }

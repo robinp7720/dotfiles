@@ -118,11 +118,21 @@ else:
             (repo / 'tools/self-improve/validate.sh').write_text('exit 0\n')
             files.append('tools/self-improve/validate.sh')
 validation = [] if case == 'no_validation' else ['git diff --check']
+if case == 'padded_validation':
+    validation += ['', '  ']
+if case in ('blank_validation', 'commit_blank_validation'):
+    validation = ['', '  ']
+if case == 'invalid_validation':
+    validation.append(None)
+if case == 'blank_path':
+    files.append('')
 summary = 'Independent check failed.\nCandidate retained.' if status == 'failed' else 'Updated documentation.'
 if case == 'multiline_summary':
     summary += '\n\n'
 report.write_text(json.dumps(dict(status=status, title='fix(docs): clarify setup',
     summary=summary, files=files, validation=validation)))
+if case == 'multiple_reports':
+    report.write_text((report.read_text() + '\n') * 2)
 '''
 
 def git(repo, *args):
@@ -191,7 +201,8 @@ class Fixture:
 with tempfile.TemporaryDirectory(prefix='codex-self-improve-tests-') as tmp:
     directory = Path(tmp)
     cases = ['exit_failed', 'failed_report', 'missing_report', 'malformed_report',
-        'mismatch', 'false_no_change', 'no_validation', 'invalid_shell',
+        'mismatch', 'false_no_change', 'no_validation', 'blank_validation',
+        'invalid_validation', 'blank_path', 'multiple_reports', 'invalid_shell',
         'submodule_edit', 'symlink', 'premature_commit', 'policy_edit', 'timeout']
     for case in cases:
         Fixture(directory, case).assert_failure()
@@ -240,6 +251,14 @@ with tempfile.TemporaryDirectory(prefix='codex-self-improve-tests-') as tmp:
             assert result.returncode != 0 and summary['phase'] == 'validate', (summary, log)
             assert error in log, log
             assert git(f.repo, 'rev-parse', 'HEAD') == before
+    # Real commit reports have included a trailing empty item after valid checks.
+    f = Fixture(directory, 'padded_validation')
+    (f.repo/'other.txt').write_text('existing work\n')
+    result, summary = f.run()
+    assert result.returncode == 0 and summary['status'] == 'changed', summary
+    assert f.phases() == ['commit', 'improve']
+    assert (f.repo/'other.txt').read_text() == 'existing work\n'
+    assert not git(f.repo, 'status', '--porcelain')
     for case in ['dirty_first', 'nested_first']:
         f = Fixture(directory, case)
         (f.repo/'README.md').write_text('existing user work\n')
@@ -264,7 +283,7 @@ with tempfile.TemporaryDirectory(prefix='codex-self-improve-tests-') as tmp:
         assert git(f.repo, 'config', 'commit.gpgsign') == 'true'
         if case == 'nested_first':
             assert git(f.repo/'nested', 'config', 'commit.gpgsign') == 'true'
-    for case in ['commit_failed', 'commit_failed_report', 'commit_dirty', 'commit_edit']:
+    for case in ['commit_failed', 'commit_failed_report', 'commit_blank_validation', 'commit_dirty', 'commit_edit']:
         f = Fixture(directory, case)
         (f.repo/'other.txt').write_text('user work\n')
         result, summary = f.run()
