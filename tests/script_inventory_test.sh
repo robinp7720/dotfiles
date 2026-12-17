@@ -21,11 +21,17 @@ for entry in filter(None, entries):
 errors = []
 checked = set()
 
-def require(path, origin, executable=True):
+def require(path, origin, executable=True, allow_directory=False):
     checked.add(path)
-    if path not in tracked:
+    target = root / path
+    if allow_directory and not path.endswith('.sh') and target.is_dir() and not target.is_symlink():
+        # Git records the files inside asset directories, not the directories themselves.
+        if not any(name.startswith(path + '/') and mode.startswith('100') and (root / name).is_file()
+                   for name, mode in tracked.items()):
+            errors.append(f'{origin}: required directory has no tracked files: {path}')
+    elif path not in tracked:
         errors.append(f'{origin}: required file is not tracked: {path}')
-    elif not (root / path).is_file():
+    elif not target.is_file():
         errors.append(f'{origin}: required file is missing: {path}')
     elif executable and path.endswith('.sh') and tracked[path] != '100755':
         errors.append(f'{origin}: required script is not executable in Git: {path}')
@@ -41,7 +47,7 @@ for path in tracked:
     except UnicodeError:
         continue
     for reference in re.findall(r'(?:~|%h|/home/robin)/\.dotfiles/([\w./-]+)', text):
-        require(reference, path)
+        require(reference.rstrip('/'), path, allow_directory=True)
     for match in re.finditer(r'(?m)^.*?\$SCRIPT_DIR/([\w./-]+\.sh).*$', text):
         resolved = (source.parent / match.group(1)).resolve().relative_to(root)
         sourced = re.match(r'\s*(?:source|\.)\s', match.group())

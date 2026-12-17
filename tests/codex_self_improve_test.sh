@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -94,6 +95,13 @@ else:
             (repo / 'scripts').mkdir(exist_ok=True)
             (repo / 'scripts/broken.sh').write_text('#!/bin/bash\nif then\n')
             files.append('scripts/broken.sh')
+        if case.startswith('inventory_'):
+            script = 'scripts/example.sh'
+            (repo / script).write_text('#!/usr/bin/env bash\necho updated\n')
+            files.append(script)
+            if case == 'inventory_empty':
+                (repo / 'assets').mkdir()
+                (repo / 'assets/ignored.png').touch()
         if case == 'submodule_edit':
             (repo / 'nested').mkdir(exist_ok=True)
             (repo / 'nested/new.txt').write_text('unsupported\n')
@@ -200,6 +208,38 @@ with tempfile.TemporaryDirectory(prefix='codex-self-improve-tests-') as tmp:
         assert skipped['status'] == 'skipped'
         assert previous.joinpath('run.log').exists()
         assert f.phases() == ['improve']
+    # A shell improvement runs the real inventory check in the independent checkout.
+    for case, reference, error in [
+        ('inventory_tracked', 'assets', None),
+        ('inventory_empty', 'assets', 'required directory has no tracked files'),
+        ('inventory_missing', 'assets/missing.png', 'required file is not tracked'),
+        ('inventory_mode', 'scripts/example.sh', 'required script is not executable in Git'),
+    ]:
+        f = Fixture(directory, case)
+        for folder in ['scripts', 'tests', 'matugen', 'assets', 'assets-old']:
+            (f.repo/folder).mkdir()
+        shutil.copyfile(root/'tests/script_inventory_test.sh', f.repo/'tests/script_inventory_test.sh')
+        (f.repo/'setup.sh').touch()
+        (f.repo/'matugen/config.toml').touch()
+        (f.repo/'assets-old/image.png').touch()
+        if case == 'inventory_empty':
+            (f.repo/'.gitignore').write_text('assets/\n')
+        else:
+            (f.repo/'assets/image.png').touch()
+        (f.repo/'scripts/example.sh').touch()
+        (f.repo/'scripts/settings.conf').write_text(f'~/.dotfiles/{reference}\n')
+        git(f.repo, 'add', '.')
+        git(f.repo, 'commit', '-qm', 'test: runtime inventory')
+        before = git(f.repo, 'rev-parse', 'HEAD')
+        result, summary = f.run()
+        log = (f.state/'last-run.log').read_text()
+        assert 'Running independent check: tests/script_inventory_test.sh' in log, log
+        if error is None:
+            assert result.returncode == 0 and summary['status'] == 'changed', (summary, log)
+        else:
+            assert result.returncode != 0 and summary['phase'] == 'validate', (summary, log)
+            assert error in log, log
+            assert git(f.repo, 'rev-parse', 'HEAD') == before
     for case in ['dirty_first', 'nested_first']:
         f = Fixture(directory, case)
         (f.repo/'README.md').write_text('existing user work\n')
