@@ -399,8 +399,8 @@ window-rule {
     // draw-border-with-background true
 }
 
-// Matugen-managed colors (see matugen/templates/niri-colors.kdl).
-include "colors.kdl"
+// Use Niri's defaults in fresh checkouts until Matugen generates the palette.
+include "colors.kdl" optional=true
 
 binds {
     // Keys consist of modifiers separated by + signs, followed by an XKB key name

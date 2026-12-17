@@ -6,6 +6,7 @@ python3 - "$ROOT" <<'PY'
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,13 @@ if action == 'transition':
 
 with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
     temp = Path(temp)
+    # First login and isolated maintenance checkouts have no Matugen output.
+    if shutil.which('niri'):
+        for config in (root / 'niri').glob('*.kdl'):
+            if config.name != 'colors.kdl':
+                shutil.copy2(config, temp)
+        subprocess.run(['niri', 'validate', '-c', str(temp / 'config.kdl')], check=True)
+
     bin_dir = temp / 'bin'
     bin_dir.mkdir()
     for name in ('systemctl', 'dbus-update-activation-environment', 'shell-greeter'):
