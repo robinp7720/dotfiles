@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+export TZ=UTC
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT_UNDER_TEST="$ROOT_DIR/scripts/next_event.sh"
@@ -52,7 +53,6 @@ run_script() {
 
   HOME="$workdir/home" \
   PATH="$workdir/bin:$PATH" \
-  TZ="UTC" \
   XDG_CACHE_HOME="$workdir/cache" \
   CALENDAR_BACKEND="$backend" \
   NEXT_EVENT_NOW_EPOCH="1800000000" \
@@ -261,6 +261,27 @@ assert record["end_epoch"] > 0
 PY
 }
 
+test_agenda_all_day_ends_at_local_midnight() {
+  local workdir="$1"
+  mkdir -p "$workdir/bin" "$workdir/home"
+  cat >"$workdir/bin/gcalcli" <<'FAKE_GCALCLI'
+#!/usr/bin/env bash
+printf 'start_date\tstart_time\tend_date\tend_time\tsummary\n'
+printf '%s\t\t\t\tAll day\n' 2027-03-28 2027-03-29 2027-10-31
+FAKE_GCALCLI
+  chmod +x "$workdir/bin/gcalcli"
+
+  TZ=Europe/Berlin run_script "$workdir" gcalcli --agenda-json --from 2027-03-01 --to 2027-11-02 |
+    python3 -c '
+import json
+import sys
+
+events = json.load(sys.stdin)["events"]
+hours = [(event["end_epoch"] - event["start_epoch"]) / 3600 for event in events]
+assert hours == [23, 24, 25], hours
+'
+}
+
 test_agenda_json_returns_sorted_deduplicated_events() {
   local workdir="$1"
   local json_output cache_file
@@ -323,6 +344,7 @@ main() {
       ;;
     agenda-json)
       test_agenda_json_returns_sorted_deduplicated_events "$tmpdir/agenda-json"
+      test_agenda_all_day_ends_at_local_midnight "$tmpdir/agenda-dst"
       ;;
     cache-prune)
       test_old_cache_files_are_pruned "$tmpdir/cache-prune"
@@ -335,6 +357,7 @@ main() {
       test_date_only_gcalcli_rows_preserve_legacy_rendering "$tmpdir/date-only-gcalcli"
       test_control_characters_are_serialized_by_python_json "$tmpdir/control-characters"
       test_agenda_json_returns_sorted_deduplicated_events "$tmpdir/agenda-json"
+      test_agenda_all_day_ends_at_local_midnight "$tmpdir/agenda-dst"
       test_old_cache_files_are_pruned "$tmpdir/cache-prune"
       ;;
     *)
