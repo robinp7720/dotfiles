@@ -183,6 +183,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date
 
 mode, range_start, range_end = sys.argv[1:4]
 def epoch(value):
@@ -202,7 +203,11 @@ for row in csv.reader(io.StringIO(os.environ["KHAL_OUTPUT"]), delimiter="\t"):
         "calendar": None,
         "start_epoch": start_epoch,
         "end_epoch": end_epoch,
-        "all_day": start_value.endswith(" 00:00") and end_epoch - start_epoch >= 86400,
+        # A full local day can last 23 or 25 hours when the clocks change.
+        "all_day": (
+            start_value.endswith(" 00:00")
+            and date.fromtimestamp(end_epoch) > date.fromtimestamp(start_epoch)
+        ),
     }
     events.append(event)
 
