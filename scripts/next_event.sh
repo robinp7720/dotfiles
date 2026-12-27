@@ -176,9 +176,9 @@ try_khal() {
     return 0
   fi
 
-  if ! parsed="$(KHAL_OUTPUT="$output" python3 - "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" 2>/dev/null <<'PY'
+  # Pass large agendas on fd 3 to avoid the environment size limit. stdin holds the parser.
+  if ! parsed="$(python3 - "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" 3<<<"$output" 2>/dev/null <<'PY'
 import csv
-import io
 import json
 import os
 import subprocess
@@ -189,8 +189,10 @@ mode, range_start, range_end = sys.argv[1:4]
 def epoch(value):
     return int(subprocess.run(["date", "-d", value, "+%s"], check=True, capture_output=True, text=True).stdout.strip())
 
+with os.fdopen(3, newline="") as tsv:
+    rows = list(csv.reader(tsv, delimiter="\t"))
 events = []
-for row in csv.reader(io.StringIO(os.environ["KHAL_OUTPUT"]), delimiter="\t"):
+for row in rows:
     if len(row) != 5:
         raise ValueError(f"expected 5 khal fields, got {len(row)}")
     start_value, end_value, uid, title, location = row
@@ -250,9 +252,8 @@ try_gcalcli() {
     return 0
   fi
 
-  if ! parsed="$(GCALCLI_OUTPUT="$output" python3 - "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" 2>/dev/null <<'PY'
+  if ! parsed="$(python3 - "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" 3<<<"$output" 2>/dev/null <<'PY'
 import csv
-import io
 import json
 import os
 import subprocess
@@ -270,7 +271,8 @@ def eta(start):
         return f"{hours}h" if rest == 0 else f"{hours}h {rest}m"
     return f"{minutes} mins"
 
-rows = list(csv.reader(io.StringIO(os.environ["GCALCLI_OUTPUT"]), delimiter="\t"))
+with os.fdopen(3, newline="") as tsv:
+    rows = list(csv.reader(tsv, delimiter="\t"))
 if not rows:
     events = []
 else:
