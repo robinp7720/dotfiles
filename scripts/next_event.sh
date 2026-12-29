@@ -295,7 +295,8 @@ else:
         if end_time:
             end_epoch = epoch(f"{end_date or start_date} {end_time}")
         elif mode == "agenda_json" and end_date:
-            end_epoch = epoch(end_date)
+            # A date without an end time can resolve to midnight before a timed start.
+            end_epoch = max(start_epoch, epoch(end_date))
         elif mode == "agenda_json" and not start_time:
             # The next local midnight can be 23 or 25 hours away.
             end_epoch = epoch(f"{start_date} +1 day")
