@@ -13,14 +13,14 @@
 window.greeter-background { background: @greeter_surface; }
 window.greeter-panel { background: @greeter_surface; color: @greeter_text; border: 1px solid @greeter_outline; }
 .panel-content { padding: 24px; }
-.clock { font-family: "0xProto", monospace; font-size: 40px; font-weight: 500; letter-spacing: -1px; }
+.clock { font-family: "0xProto", "0xProto Nerd Font", monospace; font-size: 40px; font-weight: 500; letter-spacing: -1px; }
 .title { font-size: 32px; font-weight: 700; margin-bottom: 12px; }
 .eyebrow, .muted { color: @greeter_muted; }
 .caption { color: @greeter_muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
 .status { min-height: 48px; font-size: 13px; color: @greeter_muted; }
 .error { color: @greeter_error; }
 .warning { color: @greeter_warning; font-size: 12px; }
-.preview { color: @greeter_warning; font-family: "0xProto", monospace; font-size: 11px; }
+.preview { color: @greeter_warning; font-family: "0xProto", "0xProto Nerd Font", monospace; font-size: 11px; }
 button, entry, passwordentry, dropdown > button {
   min-height: 28px; padding: 8px 12px; border: 1px solid @greeter_outline;
   background: @greeter_item; color: @greeter_text;

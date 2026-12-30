@@ -152,16 +152,19 @@ configuration in `/etc/shell-greeter`, and remembered state in the private,
 greeter-owned `/var/lib/shell-greeter`. No executable or configuration required
 before login is linked into a user's home. Setup copies the desktop owner's
 0xProto font into `/usr/local/share/fonts/shell-greeter` so a user-only font
-installation also works before login; Cantarell is supplied by the system. GTK4, GTK4 Layer Shell, greetd,
+installation also works before login. Arch's `ttf-0xproto-nerd` supplies the
+fallback family. Cantarell comes from the system. GTK4, GTK4 Layer Shell, greetd,
 Hyprland/start-hyprland, the two interface fonts, and Python/GObject/GdkPixbuf for
 asset publication are required. Install `gnome-keyring` for its PAM module.
 X11 additionally needs startx and Xorg.
 
 Building the private backend also requires Git, CMake, Ninja, a C++23 compiler,
-pkg-config and Aquamarine's development dependencies. The build script runs the
-upstream non-display tests and a fake-KMS harness exercising the real backend:
-stock shutdown disables outputs, opt-in shutdown retains them, and hotplug still
-disables them; all paths release output objects and notify listeners. Run
+pkg-config, `hyprwayland-scanner` and Aquamarine's development dependencies.
+Setup reuses the tested library while its build script, patch, test harness,
+artifacts and installed library hashes still match. A rebuild runs the upstream
+non-display tests and a fake-KMS harness against the real backend. Stock
+shutdown disables outputs, opt-in shutdown retains them and hotplug still
+disables them. All paths release output objects and notify listeners. Run
 `bash tests/greeter_handoff_launcher_test.sh` to check matching, stale and missing
 dependency manifests. These tests never open a GPU or change the active session.
 The installed library and its manifest live under
@@ -189,8 +192,8 @@ reboot to activate the new configuration. Authentication, real compositor
 handoff, X11 startup, return to greeter, multi-monitor hotplug, and power actions
 need a real login-session acceptance pass; previews do not prove these paths.
 
-The nwg-hello package and its installed configuration remain available. To roll
-back, restore `etc/greetd/config.toml` from the printed backup directory to
+Setup leaves any previous nwg-hello installation in place. To roll back,
+restore `etc/greetd/config.toml` from the printed backup directory to
 `/etc/greetd/config.toml`, then restart greetd from a TTY after ending the desktop
 session (or reboot). To undo keyring integration separately, restore
 `etc/pam.d/greetd` from the backup made when the hooks were added to

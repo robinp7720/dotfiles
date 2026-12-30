@@ -14,11 +14,12 @@ if [[ ! -f /usr/lib/security/pam_gnome_keyring.so ]]; then
   printf 'Install gnome-keyring before installing the greeter.\n' >&2
   exit 1
 fi
-# The clock font may be installed only in the desktop user's private font tree.
-font_family="$(runuser -u "$owner" -- fc-match -f '%{family}' 0xProto)"
-font_source="$(runuser -u "$owner" -- fc-match -f '%{file}' 0xProto)"
+# Prefer the owner's original font, then the family shipped by ttf-0xproto-nerd.
+font_pattern='0xProto,0xProto Nerd Font'
+font_family="$(runuser -u "$owner" -- fc-match -f '%{family}' "$font_pattern")"
+font_source="$(runuser -u "$owner" -- fc-match -f '%{file}' "$font_pattern")"
 [[ "$font_family" == *0xProto* && -f "$font_source" ]] || {
-  printf 'Install the 0xProto font for %s before installing the greeter.\n' "$owner" >&2
+  printf 'Install ttf-0xproto-nerd or the original 0xProto font for %s.\n' "$owner" >&2
   exit 1
 }
 binary="$ROOT/tools/greeter/target/release/shell-greeter"
