@@ -2537,3 +2537,21 @@ window.control-center-window .time-hero-icon {
   color: @primary;
   background: transparent;
 }
+
+window.control-center-window .power-page .detail-hero {
+  min-height: 0;
+  padding: 12px;
+}
+window.control-center-window .battery-plot {
+  color: @primary;
+}
+window.control-center-window .battery-axis,
+window.control-center-window .battery-summary {
+  color: @cockpit_muted;
+  font-family: "0xProto", monospace;
+  font-size: 10px;
+}
+window.control-center-window .battery-summary {
+  color: @cockpit_text;
+  font-size: 12px;
+}
