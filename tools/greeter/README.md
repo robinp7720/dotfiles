@@ -83,6 +83,14 @@ and [verification notes](../../artifacts/shell-greeter/README.md).
 
 ## Session handoff
 
+The greeter and the selected Hyprland session share tty1. Both launch through
+`systemd-cat` so diagnostic output goes to the journal while input stays on
+the seat. The greeter checks its private session directory first, preserving
+the `wayland:hyprland.desktop` ID and leaving other desktop entries alone.
+Check both launches after a fresh boot with
+`journalctl -b -t odyssey-greeter -t odyssey-hyprland`.
+Run `python3 tests/greeter_tty_test.py` to check output routing on a pseudo-TTY.
+
 After greetd acknowledges session launch, the greeter fades every output to black
 over 240 ms before exiting. Failed authentication or launch never fades the UI.
 The greeter compositor and Hyprland desktop both use black as their uncovered

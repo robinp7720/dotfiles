@@ -10,6 +10,10 @@ if [[ "$(id -u)" != 0 || -z "$owner" || "$owner" == root ]]; then
 fi
 id "$owner" >/dev/null
 getent passwd greeter >/dev/null
+[[ -x /usr/bin/systemd-cat && -x /usr/bin/start-hyprland ]] || {
+  printf 'The graphical login launchers need systemd-cat and start-hyprland.\n' >&2
+  exit 1
+}
 if [[ ! -f /usr/lib/security/pam_gnome_keyring.so ]]; then
   printf 'Install gnome-keyring before installing the greeter.\n' >&2
   exit 1
@@ -59,7 +63,7 @@ for target in /etc/greetd/config.toml /etc/shell-greeter /usr/local/bin/shell-gr
   fi
 done
 install -d -m 755 /etc/shell-greeter /etc/greetd /usr/local/bin /usr/local/libexec
-install -d -m 700 -o greeter -g "$(id -gn greeter)" /var/lib/shell-greeter
+install -d -m 700 -o greeter -g "$(id -gn greeter)" /var/lib/shell-greeter /var/lib/shell-greeter/cache
 install -d -m 755 -o "$owner" -g "$(id -gn "$owner")" /var/cache/shell-greeter
 if [[ ! -d /var/cache/matugen ]]; then
   install -d -m 755 -o "$owner" -g "$(id -gn "$owner")" /var/cache/matugen
@@ -87,6 +91,8 @@ if [[ -d "$handoff" ]]; then
 else
   printf 'No current private build supplied; retaining any installed handoff backend.\n' >&2
 fi
+# Prefer a journal-backed Hyprland launch without editing the package's desktop file.
+install -Dm644 "$ROOT/shell-greeter/wayland-sessions/hyprland.desktop" /etc/shell-greeter/wayland-sessions/hyprland.desktop
 install -m 644 "$ROOT/shell-greeter/config.toml" /etc/shell-greeter/config.toml
 install -m 644 "$staging/hyprland.lua" /etc/shell-greeter/hyprland.lua
 install -m 644 "$staging/monitors.lua" /etc/shell-greeter/monitors.lua
