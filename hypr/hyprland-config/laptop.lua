@@ -4,7 +4,7 @@ local dir = (module_path or debug.getinfo(1, "S").source:sub(2)):match("(.*/)")
 require(dir .. "shared.lua")
 
 -- Keep external displays on their generated settings.
-hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1.6 })
+hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1.2 })
 
 hl.config({
     input = {
