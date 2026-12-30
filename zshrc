@@ -1,8 +1,6 @@
 # Path to your oh-my-zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
 
-AURHELPER="paru"
-
 # Options for oh-my-zsh
 # ---------------------
 ZSH_THEME="agnoster"
@@ -45,6 +43,9 @@ ZSH_AUTOSUGGEST_STRATEGY=(history completion)
 if [[ -r "$ZSH/oh-my-zsh.sh" ]]; then
   source "$ZSH/oh-my-zsh.sh"
 fi
+if (( ! ${plugins[(Ie)zsh-autosuggestions]} )) && [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+  source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+fi
 
 export BROWSER=firefox
 if [[ -r "$HOME/.config/environment" ]]; then
@@ -59,16 +60,14 @@ fi
 # Configure aliases
 # ---------------------
 
-if [[ $AURHELPER == "paru" ]]; then
+if (( $+commands[paru] )); then
     alias update='paru -Syu --noconfirm --sudoloop --devel --pgpfetch'
-elif [[ $AURHELPER == "yay" ]]; then
+    alias yay=paru
+elif (( $+commands[yay] )); then
     alias update='yay -Syu --noconfirm --sudoloop --devel --timeupdate --batchinstall=false --pgpfetch'
 else
-    echo "No valid AUR helper set in .zshrc"
+    alias update='sudo pacman -Syu'
 fi
-
-
-alias yay=$AURHELPER
 
 # Deleting stuff is dangerous
 alias rrm="/usr/bin/rm"
