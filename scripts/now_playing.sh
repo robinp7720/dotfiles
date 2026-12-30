@@ -39,6 +39,13 @@ chosen_player=""
 metadata_separator=$'\x1f'
 source="playerctl"
 
+# Flatten line breaks so read doesn't discard fields after a multiline artist or title.
+read_metadata() {
+  local record="${1//$'\r\n'/ }"
+  shift
+  IFS="$metadata_separator" read -r "$@" <<< "${record//[$'\r\n']/ }"
+}
+
 # Vigil already tracks the active player for the bar; ask it first so the lock
 # screen, media keys and bar agree. Fails when Vigil is not running.
 read_from_vigil() {
@@ -50,7 +57,7 @@ read_from_vigil() {
     '.media // empty | [.player, .status, (.artist // ""), (.title // ""), (.art_url // "")] | join($sep)' \
     <<< "$json")" || return 1
   if [[ -n "$fields" ]]; then
-    IFS="$metadata_separator" read -r chosen_player chosen_status chosen_artist chosen_title chosen_art_url <<< "$fields"
+    read_metadata "$fields" chosen_player chosen_status chosen_artist chosen_title chosen_art_url
   fi
 }
 
@@ -68,14 +75,14 @@ read_from_playerctl() {
     # Use a control-character separator so ordinary metadata punctuation cannot
     # shift fields and corrupt the displayed title or album-art URL.
     info=$(playerctl --player="$player" metadata --format "{{status}}${metadata_separator}{{artist}}${metadata_separator}{{title}}${metadata_separator}{{mpris:artUrl}}" 2>/dev/null || true)
-    IFS="$metadata_separator" read -r status artist title art_url <<< "$info"
+    read_metadata "$info" status artist title art_url
 
-    # Stopped players can retain a title and hide a later paused player.
+    # A stopped player can retain a title and hide a paused player listed later.
     if [[ -z "$title" || "$status" == "Stopped" ]]; then
       continue
     fi
 
-    # Prefer the first playing player over the first paused player.
+    # Prefer the first playing track, otherwise keep the first paused one.
     if [[ "$status" == "Playing" ]]; then
       chosen_status=$status
       chosen_artist=$artist
