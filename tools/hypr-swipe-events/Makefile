@@ -14,9 +14,9 @@ $(PLUGIN): src/main.cpp FORCE
 	mv $@.abi.tmp $@.abi
 
 install: $(PLUGIN)
-	rm -f $(PLUGIN_DIR)/$(PLUGIN).abi
-	install -Dm755 $(PLUGIN) $(PLUGIN_DIR)/$(PLUGIN)
-	install -m644 $(PLUGIN).abi $(PLUGIN_DIR)/$(PLUGIN).abi
+	rm -f "$(PLUGIN_DIR)/$(PLUGIN).abi"
+	install -Dm755 $(PLUGIN) "$(PLUGIN_DIR)/$(PLUGIN)"
+	install -m644 $(PLUGIN).abi "$(PLUGIN_DIR)/$(PLUGIN).abi"
 
 clean:
 	rm -f $(PLUGIN) $(PLUGIN).abi $(PLUGIN).abi.tmp

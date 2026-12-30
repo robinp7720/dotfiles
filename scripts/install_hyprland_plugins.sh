@@ -26,10 +26,21 @@ install_plugin() {
 if [[ ! -f "$HYMISSION/CMakeLists.txt" ]]; then
   git -C "$ROOT" submodule update --init --recursive -- tools/hymission
 fi
-cmake -S "$HYMISSION" -B "$HYMISSION/build-cmake" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$HYMISSION/build-cmake" --clean-first --target hymission hymission-search-input -j 4
+# Let CMake track sources and headers between runs of the same ABI. A change
+# of compositor must invalidate cached pkg-config results and object files.
+build="$HYMISSION/build-cmake"
+configure=()
+clean=()
+if [[ ! -f "$build/.setup-abi" || "$(<"$build/.setup-abi")" != "$abi" ]]; then
+  rm -f -- "$build/.setup-abi"
+  configure=(--fresh)
+  clean=(--clean-first)
+fi
+cmake -S "$HYMISSION" -B "$build" -DCMAKE_BUILD_TYPE=Release "${configure[@]}"
+cmake --build "$build" "${clean[@]}" --target hymission hymission-search-input -j 4
+printf '%s\n' "$abi" > "$build/.setup-abi"
 # This last build must succeed before either installed plugin changes.
 make -C "$ROOT/tools/hypr-swipe-events" install PLUGIN_DIR="$PLUGIN_DIR"
-install_plugin "$HYMISSION/build-cmake/libhymission.so" hymission
-install -Dm755 "$HYMISSION/build-cmake/hymission-search-input" "$HOME/.local/bin/hymission-search-input"
+install_plugin "$build/libhymission.so" hymission
+install -Dm755 "$build/hymission-search-input" "$HOME/.local/bin/hymission-search-input"
 printf 'Plugins installed in %s for the installed Hyprland version.\n' "$PLUGIN_DIR"
