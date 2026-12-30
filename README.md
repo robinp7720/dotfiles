@@ -12,24 +12,11 @@ Personal configuration for a Wayland desktop built around Hyprland and Niri. The
 - **Focused-output locking** renders a privacy-bounded Hyprlock dashboard with calendar, timer, media, network, power, and notification-count context.
 - **Controller-first TV mode** temporarily moves the session to the TV and restores the previous monitor and service state afterwards.
 
-## Requirements
+## Installation on Arch Linux
 
-The configuration targets Arch Linux or a derivative. Core runtime dependencies are:
-
-- Desktop: `hyprland`, `niri`, `hypridle`, `hyprlock`, `hyprsunset`, `kitty`
-- Login: `greetd`, the bundled Rust shell greeter, `python-gobject`, `gdk-pixbuf2`; `xorg-xinit` and `xorg-server` for X11 sessions
-- Login keyring and SSH agent: `gnome-keyring`, `gcr-4`, `openssh`
-- Desktop services: `pipewire`, `wireplumber`, `networkmanager`, `bluez`, `power-profiles-daemon`, `polkit-gnome`
-- For Kite Mail, install `gnome-online-accounts`, `libadwaita`, `adwaita-icon-theme`, `openssl` and a Secret Service provider such as `gnome-keyring`.
-- Helpers: `bash`, `python`, `jq`, `playerctl`, `pactl`, `wpctl`, `brightnessctl`, `notify-send`, `grim`, `slurp`, `wl-copy`, `wl-paste`, `cliphist`
-- Shell preview: `fzf`, `eza`, `bat`; setup installs the tracked `preview` helper
-- Theming and wallpaper: `matugen`, `awww`
-- Builds: a Rust toolchain, C/C++ compiler, and `pkg-config`; GTK 4 and gtk4-layer-shell development files for Vigil/Luma/the greeter; Evolution and Evolution Data Server development files for Luma's mail integration; Qt 6 Quick/OpenGL, libmpv, and libudev development files for TV mode
-
-Optional integrations include `khal` or `gcalcli` for calendar context, `pass` for passwords, Steam and Kodi for TV mode, Spotify for Bluetooth auto-launch, and Codex for self-improvement automation.
-The optional `hyprshade` timer uses the tracked `hypr/hyprshade.toml`. Install Hyprshade with its `vibrance` and `blue-light-filter` shaders before enabling it with `systemctl --user enable --now hyprshade.timer`. Hyprshade is currently absent on the audited machine, so its existing timer cannot apply a filter.
-
-## Installation
+Start with an up-to-date Arch system, Git and a regular account with sudo
+access. Clone into `~/.dotfiles` because the shortcuts, wallpaper paths and
+user units use that location. Run both scripts as the desktop user.
 
 ```bash
 git clone https://github.com/robinp7720/dotfiles.git ~/.dotfiles
@@ -38,13 +25,54 @@ cd ~/.dotfiles
 ./setup.sh
 ```
 
-On an up-to-date Arch Linux system, run both scripts as your regular user. `install_dependencies.sh` uses `sudo pacman -S --needed` for the Hyprland session and all builds in setup. It keeps an existing Rust toolchain. Run `./install_dependencies.sh --check` to list missing packages without making changes. Niri, X11 sessions, and optional integrations are separate. On a laptop, export `HYPRLAND_PROFILE=laptop` before starting Hyprland.
+To inspect an existing machine without installing anything, run
+`./install_dependencies.sh --check`. It checks the packages, shell plugins
+and toolchains even on machines that predate the metapackage.
 
-`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, Kite Mail, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the Hymission overview and swipe-event plugins for the installed Hyprland version. A build failure stops setup before it changes installed configuration or services.
+### Packages and updates
 
-After building, setup links supported configuration under `~/.config`, exposes binaries under `~/.local/bin`, installs user units, reloads the user daemon, and installs the root-owned greeter executable and greetd configuration when `sudo` is available. Greeter system backups live under `/var/backups/shell-greeter`; installation does not restart an active login session. Existing non-symlink paths are moved to timestamped backups. Links managed by older versions for removed desktop stacks are cleaned up without touching foreign paths.
+[arch/PKGBUILD](arch/PKGBUILD) defines the common build and runtime
+dependencies. The installer bootstraps missing `base-devel` tools, keeps
+existing Rust and Go toolchains, and builds `robin-dotfiles-meta` in a
+temporary directory with [makepkg](https://man.archlinux.org/man/makepkg.8.en).
+Pacman records the dependencies and accepts installed providers such as
+`awww-git`. The package contains no files or install hooks. No AUR helper
+is required.
 
-Use `INSTALL_SYSTEM_CONFIG=0 ./setup.sh` for a user-only pass that does not prompt for `sudo` or update system greeter files. The new greetd configuration takes effect after a service restart or reboot. See [the greeter guide](tools/greeter/README.md) for previews and rollback.
+After updating the checkout and its submodules, run `./install_dependencies.sh`
+and `./setup.sh` again. The installer skips an up-to-date metapackage.
+When editing its dependency list, increment `pkgrel`.
+To remove just the package record, use `sudo pacman -R robin-dotfiles-meta`.
+The desktop packages and user configuration remain installed.
+
+Hyprland is the default session. Install `niri` for the alternative session,
+or `xorg-server` and `xorg-xinit` for X11 logins. See `optdepends` in the
+recipe for optional Luma controls. Calendar providers, Steam, Kodi, Spotify,
+Codex, [local AI](tools/local-ai/README.md) and hardware-specific drivers
+are separate. The optional `hyprshade.timer` needs Hyprshade and the
+`vibrance` and `blue-light-filter` shaders.
+
+### Desktop setup
+
+`setup.sh` initializes missing submodules for the selected tools, builds the
+Rust applications with their lockfiles, and builds both gesture plugins
+against the installed Hyprland. The binaries remain in the checkout so
+rebuilding a tool updates its link in `~/.local/bin`.
+
+Setup links the configuration under `~/.config`, creates missing Matugen
+palettes without running reload hooks, and reloads the systemd user manager.
+It backs up conflicting files, directories and symlinks beside their original
+paths as `*.bak.<timestamp>`. Reruns preserve existing palettes, service
+masks and Luma preferences. On a laptop, export `HYPRLAND_PROFILE=laptop`
+before starting Hyprland.
+
+Use `INSTALL_SYSTEM_CONFIG=0 ./setup.sh` to skip sudo, the private greeter
+backend build and system installation. Otherwise, when sudo is available,
+setup installs the greeter and backs up the old system files under
+`/var/backups/shell-greeter`. It leaves running login sessions alone. On a
+fresh machine, enable `greetd.service` only if you intend to use it as the
+display manager. See [the greeter guide](tools/greeter/README.md) for
+previews and rollback.
 
 ### TPM passkeys
 
@@ -74,9 +102,10 @@ and its status with `systemctl --user status tpm-fido.service`.
 
 ### Zsh
 
-Kitty starts Zsh without changing the account login shell. `./install_dependencies.sh`
-clones Oh My Zsh and zsh-autosuggestions into your home directory if missing.
-It leaves existing checkouts alone. `./setup.sh` links `zshrc` to `~/.zshrc`.
+Kitty starts Zsh without changing the account login shell. The installer clones
+Oh My Zsh only if absent. It keeps an existing custom autosuggestions plugin
+or installs Arch's `zsh-autosuggestions` package. `./setup.sh` links `zshrc`
+to `~/.zshrc`. The `update` alias uses Paru, Yay or pacman in that order.
 The Agnoster prompt uses the configured Nerd Font. Press Ctrl-R to search
 history or Ctrl-T to preview and insert a file with fzf.
 
@@ -127,14 +156,17 @@ Plugins already in use pick up their rebuild at the next session start.
 
 The Lua config loads only plugins with a matching build ABI. Stale plugins
 can crash during static initialization before their own version checks run.
-The installer checks the development headers and writes a `.so.abi` file
-for each successfully built local plugin.
+The installer verifies the development headers and writes a `.so.abi` file
+for each successfully built local plugin. Hymission builds incrementally
+until the ABI changes, which triggers a fresh CMake configuration and rebuild.
 A compatible local hymission build takes precedence over a Hyprpm copy.
 
 Restart the session after initial installation. When migrating an existing Hyprland session from `.conf` to Lua, use `hyprctl reload full-reset` once to switch parsers. Individual changes can be applied with `hyprctl reload`, `systemctl --user restart vigil.service`, or `systemctl --user restart awww-daemon.service awww-wallpaper.service`.
 
 ## Repository Layout
 
+- `arch/PKGBUILD` — desktop dependency metapackage
+- `tpm-fido/` — optional device rules and Polkit support package
 - `hypr/`, `niri/` — compositor configuration and monitor layouts
 - `bar/` — tracked Vigil runtime configuration and CSS
 - `kitty/` — terminal configuration
@@ -147,6 +179,7 @@ Restart the session after initial installation. When migrating an existing Hyprl
 - `tools/hymission` — Git submodule with the Mission Control overview plugin fork
 - `tools/logiops` — Git submodule with the Logitech device support fork; built and installed separately from `setup.sh`
 - `tools/kite` — GTK 4 mail client, desktop entry and icon
+- `tools/wallpaper-adapter` — Luma integration for awww and Matugen
 - `tools/tv-mode` — controller-first couch-session tool
 - `tools/greeter` — Rust/GTK4 login surface using greetd IPC
 - `tv-mode/` — TV-mode configuration and theme
@@ -206,7 +239,7 @@ vigil control-center close
 - Hyprland loads `hypr/hyprland.lua` and native Lua modules in `hypr/hyprland-config/` (Hyprland 0.55+). Desktop is the default; set `HYPRLAND_PROFILE=laptop` before starting Hyprland, or use `--config ~/.config/hypr/hyprland-config/laptop.lua`. Matugen generates `hypr/colors.lua` and reloads the palette. Vigil, Luma, TV mode, and display helpers use the Lua IPC API; rebuild the tools when migrating.
 - Monitor layouts live in `hypr/monitor_layouts/`, `hypr/monitors.lua`, and `niri/outputs.kdl`. Update connector names when hardware changes.
 - `scripts/awww_wallpapers.conf` maps wallpapers to outputs. `awww-daemon.service` owns the sole wallpaper daemon; `awww-wallpaper.service` applies images and follows output changes.
-- Active wallpapers are bundled under `wallpapers/`; their filenames identify the original Wallhaven images. The older `hypr/hyprpaper.conf` is unused by the current startup path.
+- The filenames under `wallpapers/` identify the original Wallhaven images.
 - Personal shell settings can remain in `~/.config/environment`. Setup preserves that file; it is not needed by the desktop helpers and should not be copied into Git with credentials.
 - Matugen writes generated palettes to ignored runtime paths. Run `matugen image <wallpaper> -c ~/.config/matugen/config.toml` to refresh them.
 - Colors, geometry, motion, and reduced-motion options are documented in [the desktop design contract](matugen/UI_STYLE.md). Vigil reloads its theme automatically after Matugen generation.
@@ -223,8 +256,10 @@ vigil control-center close
 ## Validation
 
 ```bash
-bash -n setup.sh scripts/*.sh hypr/scripts/modes/*.sh
-for test_file in tests/*.sh scripts/tests/*.sh; do bash "$test_file"; done
+./install_dependencies.sh --check
+makepkg -D arch --printsrcinfo
+for script in setup.sh install_dependencies.sh scripts/*.sh hypr/scripts/modes/*.sh; do bash -n "$script" || exit 1; done
+for test_file in tests/*.sh scripts/tests/*.sh; do bash "$test_file" || exit 1; done
 niri validate -c niri/config.kdl
 Hyprland --config hypr/hyprland-config/desktop.lua --verify-config
 Hyprland --config hypr/hyprland-config/laptop.lua --verify-config
