@@ -1,0 +1,22 @@
+# setup.sh stages LICENSE and the policy from the pinned tpm-fido checkout.
+pkgname=tpm-fido-support
+pkgver=1
+pkgrel=1
+pkgdesc="Device access and Polkit policy for the TPM-backed FIDO authenticator"
+arch=(any)
+url="https://github.com/robinp7720/tpm-fido"
+license=(MIT)
+depends=(systemd polkit tpm2-tss)
+source=(99-tpm-fido-support.rules io.github.psanford.tpm-fido.policy LICENSE)
+sha256sums=('3cd973e43400ee7f87e2e1b2e4e03f60e2eadd80f610428718fd0c25e75cb4c5'
+            'eb388409b75c9e918adaee7dc62acbe649566c409f18fa17b59833a47dea5117'
+            '8eb96369f5dafb9eb13327928281e036e1644e07a9d00ac09550c4bc4fd9727d')
+
+package() {
+  install -Dm644 99-tpm-fido-support.rules -t "$pkgdir/usr/lib/udev/rules.d"
+  install -Dm644 io.github.psanford.tpm-fido.policy -t "$pkgdir/usr/share/polkit-1/actions"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+  install -d "$pkgdir/usr/lib/"{modules-load,sysusers}.d
+  echo 'uhid' > "$pkgdir/usr/lib/modules-load.d/$pkgname.conf"
+  echo 'g uhid -' > "$pkgdir/usr/lib/sysusers.d/$pkgname.conf"
+}

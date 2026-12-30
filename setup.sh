@@ -96,6 +96,27 @@ sudo_install_file() {
 
 echo "Setting up dotfiles from $DIR"
 
+# The authenticator can be updated independently of the compositor and greeter.
+case "${1:-}" in
+  ""|--tpm-fido-only) ;;
+  *) echo "Usage: $0 [--tpm-fido-only]" >&2; exit 2 ;;
+esac
+case "${INSTALL_TPM_FIDO:-auto}" in
+  auto) if [[ -c /dev/tpmrm0 ]]; then tpm_fido=1; else tpm_fido=0; fi ;;
+  0|1) tpm_fido="$INSTALL_TPM_FIDO" ;;
+  *) echo "INSTALL_TPM_FIDO must be auto, 0 or 1" >&2; exit 2 ;;
+esac
+if [[ "$tpm_fido" == 1 ]]; then
+  source "$DIR/scripts/setup_tpm_fido.sh"
+  build_tpm_fido
+else
+  echo "Skipping tpm-fido (disabled or no TPM resource manager)"
+fi
+if [[ "${1:-}" == --tpm-fido-only ]]; then
+  if [[ "$tpm_fido" == 1 ]]; then install_tpm_fido; fi
+  exit 0
+fi
+
 # Complete every build before changing installed configuration or services.
 for tool in bar launcher; do
   if [[ ! -f "$DIR/tools/$tool/Cargo.toml" ]]; then
@@ -232,12 +253,18 @@ remove_managed_symlink "$HOME/.local/bin/rofi" "$DIR/scripts/rofi_wrapper.sh"
 mkdir -p "$HOME/.config/systemd/user"
 for unit in "$DIR"/systemd/user/*.service "$DIR"/systemd/user/*.timer; do
   [[ -e "$unit" ]] || continue
+  # Installed together with its binary, only on TPM-enabled hosts.
+  [[ "${unit##*/}" != tpm-fido.service ]] || continue
   target="$HOME/.config/systemd/user/$(basename "$unit")"
   link_path "$unit" "$target"
 done
 remove_managed_symlink \
   "$HOME/.config/systemd/user/cockpit-bar.service" \
   "$DIR/systemd/user/cockpit-bar.service"
+
+if [[ "$tpm_fido" == 1 ]]; then
+  install_tpm_fido
+fi
 
 if command -v systemctl >/dev/null 2>&1; then
   if ! systemctl --user daemon-reload; then

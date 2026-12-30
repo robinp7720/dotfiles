@@ -46,6 +46,32 @@ After building, setup links supported configuration under `~/.config`, exposes b
 
 Use `INSTALL_SYSTEM_CONFIG=0 ./setup.sh` for a user-only pass that does not prompt for `sudo` or update system greeter files. The new greetd configuration takes effect after a service restart or reboot. See [the greeter guide](tools/greeter/README.md) for previews and rollback.
 
+### TPM passkeys
+
+On machines with `/dev/tpmrm0`, the dependency installer includes Go, Polkit
+and `tpm2-tss`. Setup builds the [tpm-fido fork](https://github.com/robinp7720/tpm-fido)
+from `tools/tpm-fido` and links it at `~/.local/bin/tpm-fido`. Run
+`./setup.sh --tpm-fido-only` to update just the authenticator. Set
+`INSTALL_TPM_FIDO=0` to skip it or `INSTALL_TPM_FIDO=1` to stage it before
+the TPM is available.
+
+On Arch, setup installs the local `tpm-fido-support` package for the Polkit
+action, UHID module and device permissions. It adds your account to `tss`
+and `uhid` if needed. The latter permits creating virtual input devices.
+After a group change, log out of all sessions or reboot. A user-only run
+expects system support to be installed already.
+
+The user service replaces the packaged startup link under the same name.
+It requires Polkit verification by default. Existing machine-specific
+overrides in `~/.config/systemd/user/tpm-fido.service.d/` still apply.
+Keep automatic approval disabled unless you accept that any process with
+access to the authenticator can request signatures without confirmation.
+Setup leaves credential state under `$XDG_DATA_HOME/tpm-fido` (normally
+`~/.local/share/tpm-fido`) untouched.
+
+Check the effective configuration with `systemctl --user cat tpm-fido.service`
+and its status with `systemctl --user status tpm-fido.service`.
+
 ### Zsh
 
 Kitty starts Zsh without changing the account login shell. `./install_dependencies.sh`

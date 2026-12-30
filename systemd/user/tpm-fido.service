@@ -1,0 +1,19 @@
+[Unit]
+Description=TPM-backed FIDO2 and U2F authenticator
+ConditionPathExists=/dev/tpmrm0
+ConditionPathExists=/dev/uhid
+
+[Service]
+Type=exec
+ExecCondition=/usr/bin/test -r /dev/tpmrm0
+ExecCondition=/usr/bin/test -w /dev/tpmrm0
+ExecCondition=/usr/bin/test -r /dev/uhid
+ExecCondition=/usr/bin/test -w /dev/uhid
+ExecStart=%h/.local/bin/tpm-fido
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

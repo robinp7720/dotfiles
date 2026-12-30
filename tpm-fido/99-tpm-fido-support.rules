@@ -1,0 +1,5 @@
+# Only members of uhid may create virtual HID devices.
+SUBSYSTEM=="misc", KERNEL=="uhid", GROUP="uhid", MODE="0660"
+
+# Keep logind's active-seat ACL, even on hosts with permissive hidraw rules.
+SUBSYSTEM=="hidraw", DEVPATH=="/devices/virtual/misc/uhid/0003:15D9:0A37.*/hidraw/hidraw*", MODE:="0660"

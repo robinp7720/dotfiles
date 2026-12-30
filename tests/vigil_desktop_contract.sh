@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+
+# These desktop fixtures contain no TPM hardware or authenticator checkout.
+export INSTALL_TPM_FIDO=0
 # Keep desktop entries and icons under the fixture HOME, even with a custom XDG prefix.
 unset XDG_DATA_HOME
 

@@ -29,7 +29,34 @@ if name == 'git':
     assert args[:6] == ['-C', str(repo), 'submodule', 'update', '--init', '--recursive']
     assert args[6] == '--'
     submodule = repo / args[7]
-    (submodule / ('CMakeLists.txt' if submodule.name == 'hymission' else 'Cargo.toml')).touch()
+    (submodule / {'hymission': 'CMakeLists.txt', 'tpm-fido': 'go.mod'}.get(submodule.name, 'Cargo.toml')).touch()
+elif name == 'go':
+    source = repo / 'tools/tpm-fido'
+    assert args[:3] == ['build', '-C', str(source)] and (source / 'go.mod').is_file()
+    assert '-mod=readonly' in args and '-buildvcs=true' in args
+    if os.environ.get('SETUP_TEST_FAIL') == 'tpm-fido':
+        sys.exit(20)
+    output = Path(args[args.index('-o') + 1])
+    output.write_text('built authenticator')
+    output.chmod(0o755)
+elif name == 'cmp':
+    # Simulate the installed system policy without depending on the host.
+    if args[-1] != '/usr/share/polkit-1/actions/io.github.psanford.tpm-fido.policy':
+        os.execv('/usr/bin/cmp', ['cmp', *args])
+elif name == 'makepkg':
+    assert Path(os.environ['PKGDEST']) == Path.cwd()
+    for file in ('PKGBUILD', '99-tpm-fido-support.rules', 'io.github.psanford.tpm-fido.policy', 'LICENSE'):
+        assert Path(file).is_file()
+    package = Path.cwd() / 'tpm-fido-support-1-1-any.pkg.tar.zst'
+    if args == ['--packagelist']:
+        print(package)
+    else:
+        package.touch()
+elif name == 'sudo':
+    if args[:2] == ['pacman', '-U']:
+        assert '--needed' in args and Path(args[-1]).is_file()
+    else:
+        assert args[:4] == ['usermod', '--append', '--groups', 'tss,uhid']
 elif name == 'cargo':
     assert args[:4] == ['build', '--release', '--locked', '--bins']
     manifest = Path(args[args.index('--manifest-path') + 1])
@@ -85,6 +112,12 @@ def check(failure='', missing_submodule='', upgrade=False):
         (repo / 'Luma').mkdir()
         (repo / 'Luma/style.css').touch()
         (repo / 'scripts').mkdir()
+        shutil.copy2(root / 'scripts/setup_tpm_fido.sh', repo / 'scripts/setup_tpm_fido.sh')
+        (repo / 'systemd/user').mkdir(parents=True)
+        shutil.copy2(root / 'systemd/user/tpm-fido.service', repo / 'systemd/user')
+        (repo / 'tools/tpm-fido').mkdir(parents=True)
+        if missing_submodule != 'tpm-fido':
+            (repo / 'tools/tpm-fido/go.mod').touch()
         shutil.copy2(root / 'scripts/configure_luma_wallpapers.sh', repo / 'scripts/configure_luma_wallpapers.sh')
         shutil.copy2(root / 'scripts/install_hyprland_plugins.sh', repo / 'scripts/install_hyprland_plugins.sh')
         (repo / 'scripts/hyprland_plugin_abi.py').write_text('print("test-abi")\n')
@@ -103,18 +136,28 @@ def check(failure='', missing_submodule='', upgrade=False):
             plugins.mkdir(parents=True)
             (plugins / 'hymission.so').write_text('previous overview')
             (plugins / 'hymission.so.abi').write_text('previous-abi\n')
-        for name in ('cargo', 'cmake', 'make', 'git', 'systemctl'):
+        if upgrade:
+            (home / '.local/bin').mkdir(parents=True)
+            (home / '.local/bin/tpm-fido').write_text('previous authenticator')
+            override = home / '.config/systemd/user/tpm-fido.service.d/passkeys.conf'
+            override.parent.mkdir(parents=True)
+            override.write_text('[Service]\nRestartSec=10s\n')
+            state = base / 'data/tpm-fido/credentials.json'
+            state.parent.mkdir(parents=True)
+            state.write_text('leave this file alone')
+        for name in ('cargo', 'cmake', 'make', 'git', 'systemctl', 'go', 'cmp', 'pkcheck', 'sudo', 'makepkg'):
             stub = stubs / name
             stub.write_text(stub_source)
             stub.chmod(0o755)
         env = dict(os.environ, HOME=str(home), PATH=f'{stubs}:/usr/bin:/bin',
-                   INSTALL_SYSTEM_CONFIG='0', AUTO_ENABLE_SPOTIFY_SERVICE='0',
+                   INSTALL_SYSTEM_CONFIG='0', INSTALL_TPM_FIDO='1', AUTO_ENABLE_SPOTIFY_SERVICE='0',
                    XDG_CONFIG_HOME=str(home / '.config'), XDG_DATA_HOME=str(base / 'data'), CARGO_TARGET_DIR=str(base / 'foreign-target'),
                    SETUP_TEST_REPO=str(repo), SETUP_TEST_LOG=str(base / 'commands'),
                    SETUP_TEST_FAIL=failure)
         result = subprocess.run(['bash', str(repo / 'setup.sh')], env=env,
                                 capture_output=True, text=True)
         commands = (base / 'commands').read_text().splitlines()
+        assert not any(line.startswith('sudo ') for line in commands)
         if failure:
             assert result.returncode != 0, result.stdout
             assert (home / '.zshrc').read_text() == 'original shell config\n'
@@ -124,6 +167,7 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert (plugins / 'hymission.so').read_text() == 'previous overview'
             assert (plugins / 'hymission.so.abi').read_text() == 'previous-abi\n'
             assert not (plugins / 'hypr-swipe-events.so').exists()
+            assert not (home / '.local/bin/tpm-fido').exists()
         else:
             assert result.returncode == 0, result.stderr
             for binary in ('vigil', 'Luma', 'luma-mail-eds', 'kite-mail', 'tv-mode', 'luma-wallpaper-dotfiles', 'hymission-search-input'):
@@ -138,15 +182,42 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert (plugins / 'hymission.so.abi').read_text() == 'test-abi\n'
             assert len([line for line in commands if line.startswith('cargo ')]) == 6
             assert commands.count('systemctl --user enable --now gcr-ssh-agent.socket') == 1
+            assert (home / '.local/bin/tpm-fido').resolve() == repo / 'tools/tpm-fido/tpm-fido'
+            assert (home / '.local/bin/tpm-fido').read_text() == 'built authenticator'
+            unit = repo / 'systemd/user/tpm-fido.service'
+            assert (home / '.config/systemd/user/tpm-fido.service').resolve() == unit
+            assert f'systemctl --user --no-reload enable --force {unit}' in commands
+            assert '--insecure-auto-approve' not in unit.read_text()
             assert not (home / '.ssh').exists()
             assert any(line.startswith('git ') for line in commands) == bool(missing_submodule)
             assert len(list(home.glob('.zshrc.bak.*'))) == 1
+            if upgrade:
+                # Exercise a standalone update without rebuilding the desktop.
+                shutil.copytree(root / 'tpm-fido', repo / 'tpm-fido')
+                (repo / 'tools/tpm-fido/LICENSE').touch()
+                (repo / 'tools/tpm-fido/packaging').mkdir()
+                (repo / 'tools/tpm-fido/packaging/io.github.psanford.tpm-fido.policy').touch()
+                log = base / 'commands'
+                log.write_text('')
+                command = ['bash', str(repo / 'setup.sh'), '--tpm-fido-only']
+                binary = home / '.local/bin/tpm-fido'
+                inode = binary.stat().st_ino
+                subprocess.run(command, env=dict(env, INSTALL_SYSTEM_CONFIG='1'), check=True,
+                               capture_output=True, text=True)
+                assert 'sudo pacman -U' in log.read_text() and 'cargo build' not in log.read_text()
+                assert binary.stat().st_ino == inode
+                assert [p.read_text() for p in binary.parent.glob('tpm-fido.bak.*')] == ['previous authenticator']
+                assert override.read_text() == '[Service]\nRestartSec=10s\n'
+                assert state.read_text() == 'leave this file alone'
+                log.write_text('')
+                subprocess.run(command, env=dict(env, INSTALL_TPM_FIDO='0'), check=True, capture_output=True)
+                assert not log.read_text()
 
 check()
 check(upgrade=True)
-for submodule in ('bar', 'launcher', 'hymission'):
+for submodule in ('bar', 'launcher', 'hymission', 'tpm-fido'):
     check(missing_submodule=submodule)
-for failure in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hymission', 'hypr-swipe-events'):
+for failure in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hymission', 'hypr-swipe-events', 'tpm-fido'):
     check(failure=failure)
 print('Setup builds every tool, initializes missing submodules, and preserves installation on build failure.')
 PY

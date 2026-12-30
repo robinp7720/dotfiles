@@ -33,6 +33,13 @@ if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then
   packages+=(rust)
 fi
 
+if [[ "${INSTALL_TPM_FIDO:-auto}" == 1 || ( "${INSTALL_TPM_FIDO:-auto}" == auto && -c /dev/tpmrm0 ) ]]; then
+  packages+=(polkit tpm2-tss)
+  if ! command -v go >/dev/null; then
+    packages+=(go)
+  fi
+fi
+
 omz="$HOME/.oh-my-zsh"
 suggestions="${ZSH_CUSTOM:-$omz/custom}/plugins/zsh-autosuggestions"
 
