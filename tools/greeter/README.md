@@ -91,10 +91,11 @@ Check both launches after a fresh boot with
 `journalctl -b -t odyssey-greeter -t odyssey-hyprland`.
 Run `python3 tests/greeter_tty_test.py` to check output routing on a pseudo-TTY.
 
-After greetd acknowledges session launch, the greeter fades every output to black
+After greetd acknowledges session launch, the greeter covers every output
 over 240 ms before exiting. Failed authentication or launch never fades the UI.
-The greeter compositor and Hyprland desktop both use black as their uncovered
-background, including after Matugen regeneration, to bridge compositor teardown.
+The default cover and compositor backgrounds are black. Setting
+`SHELL_TRANSITION_WALLPAPER` to a readable image uses that image for both
+the greeter fade and desktop reveal. An unreadable image falls back to black.
 
 The fade alone cannot prevent a monitor losing its signal. Aquamarine 0.16.0
 explicitly disables KMS outputs during backend destruction. The greeter's
@@ -142,6 +143,50 @@ The panel prefers DP-3, falls back to the first connector in sorted order, and
 moves when outputs disappear. It adapts to scaling and scrolls at short heights.
 The wallpaper fills every output, with an opaque fallback if it cannot be read.
 Configuration is validated before connecting to Wayland or greetd.
+
+## Odyssey laptop one-boot trial
+
+This trial targets the existing Odyssey systemd-boot, mkinitcpio, TPM, greetd
+and private Aquamarine installation. It assumes greeter UID 965 and the
+2880×1800 eDP-1 panel at scale 1.2. It also needs ImageMagick and the Angular
+theme installed in `/usr/share/plymouth/themes/angular`. Run from the repo root.
+
+```sh
+cargo build --locked --release --manifest-path tools/greeter/Cargo.toml
+theme=$(mktemp -d)
+tools/greeter/boot/prepare.sh "$theme"
+tools/greeter/boot/build.sh "$theme" --check
+# Only to schedule the next boot
+sudo tools/greeter/boot/build.sh "$theme" --stage
+```
+
+Preparation softens and dims a snapshot of the published login wallpaper.
+The boot image on the EFI partition contains that image, Angular frames and
+license, the greeter and its trial configuration. Use public assets only.
+Wallpaper changes require rebuilding the trial. The normal Plymouth theme,
+default boot entry and recovery image stay in place.
+
+During the trial the initrd copies temporary files into `/run`. Private bind
+mounts give greetd and its children the trial greeter and a matching Hyprland
+background. Plymouth releases the seat before greetd starts. If deactivation
+fails, the ordinary quit units run. Otherwise a separate service waits up to
+seven seconds for the login panel marker before asking Plymouth to quit.
+This wait runs independently of login. The greeter logs its first frame request
+and presentation time when GTK supplies feedback. Exercise the marker in the
+isolated compositor with `GREETER_TEST_FRAME_MARKER=1 python3 tests/greeter_wayland_smoke.py`.
+
+After boot, compare the splash and greeter display modes and check both
+transitions visually. Use the monotonic journal to measure the delay.
+
+```sh
+journalctl -b -o short-monotonic -u odyssey-plymouth-handoff -u odyssey-finish -u greetd
+journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
+```
+
+To cancel a pending trial, use `sudo bootctl set-oneshot ''`. Hold Space at
+startup to select the regular Arch Linux or recovery entry. The boot after the
+trial uses the persistent default. Once back on the normal image, remove only
+`/boot/EFI/Linux/arch-odyssey-angular.efi` to retire the trial before rebuilding.
 
 ## Deployment and rollback
 

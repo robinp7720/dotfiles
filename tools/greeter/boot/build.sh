@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Build the laptop trial in isolation. --stage additionally installs and selects it once.
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+umask 077
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+theme=$(realpath "${1:?pass output of prepare.sh}")
+mode=${2:---check}
+case "$mode" in
+  --check) ;;
+  --stage) [[ $EUID = 0 ]] || exit 1 ;;
+  *) exit 2 ;;
+esac
+cd /
+work=$(mktemp -d /tmp/odyssey-angular.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+k=$(uname -r)
+kernel=/usr/lib/modules/$k/vmlinuz
+test -r "$kernel"
+test "$(id -u greeter)" = 965
+test -s /usr/share/hypr/wall0.png
+test -x /usr/local/bin/shell-greeter
+test -x /usr/local/libexec/shell-greeter-compositor
+test -s /etc/systemd/system/odyssey-plymouth-handoff.service
+test -f /etc/systemd/system/greetd.service.d/60-odyssey-handoff.conf
+test ! -e /run/odyssey
+test ! -e /var/lib/pacman/db.lck
+cmp /proc/cmdline /etc/kernel/cmdline
+mkdir "$work/hooks" "$work/files" "$work/theme"
+for file in background.png progress-{0..29}.png odyssey.{plymouth,script} LICENSE; do
+  test -s "$theme/$file"
+  install -m644 "$theme/$file" "$work/theme/"
+done
+for file in greetd.conf park.conf skip.conf odyssey-finish.service odyssey.conf greeter.lua; do
+  install -m644 "$here/trial/$file" "$work/files/"
+done
+install -m755 "$here"/trial/{handoff,start}.sh "$here/../target/release/shell-greeter" "$work/files/"
+sed 's|/usr/local/libexec/shell-greeter-compositor|/run/odyssey/start.sh|' /etc/greetd/config.toml > "$work/files/greetd.toml"
+sed 's|^wallpaper = .*|wallpaper = "/run/odyssey/background.png"|' /etc/shell-greeter/config.toml > "$work/files/greeter.toml"
+sed 's|^Exec=|Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png |' \
+  /etc/shell-greeter/wayland-sessions/hyprland.desktop > "$work/files/hyprland.desktop"
+chmod 644 "$work/files/"{*.toml,*.desktop}
+grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
+grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
+grep -Fq 'SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png' "$work/files/hyprland.desktop"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular handoff trial)"/' /etc/os-release > "$work/os-release"
+cat > "$work/hooks/angular_handoff" <<'HOOK'
+build() {
+  local src
+  add_binary /usr/lib/plymouth/script.so
+  # The host and the normal initramfs retain the user's chosen distribution theme.
+  sed -i 's/^Theme=.*/Theme=odyssey/' "$BUILDROOT/etc/plymouth/plymouthd.conf"
+  for src in "$ANGULAR_STAGE"/theme/*; do
+    add_file "$src" "/usr/share/plymouth/themes/odyssey/${src##*/}" 644
+  done
+  for src in "$ANGULAR_STAGE"/files/*; do
+    add_file "$src" "/usr/lib/odyssey/${src##*/}"
+  done
+  add_file "$ANGULAR_STAGE/files/odyssey.conf" /usr/lib/tmpfiles.d/odyssey.conf 644
+}
+HOOK
+ANGULAR_STAGE="$work" MKINITCPIO_INSTALL="$work/hooks:/etc/initcpio/install:/usr/lib/initcpio/install" \
+  mkinitcpio -n --nopost -k "$k" --kernelimage "$kernel" --cmdline /etc/kernel/cmdline \
+  --osrelease "$work/os-release" --splash /usr/share/systemd/bootctl/splash-arch.bmp \
+  -A angular_handoff -U "$work/test.efi"
+root="$work/root"
+mkdir "$root"
+(cd "$root"; lsinitcpio -x "$work/test.efi")
+objcopy --dump-section .cmdline="$work/cmdline" --dump-section .linux="$work/kernel" "$work/test.efi" "$work/check.efi"
+cmp "$work/kernel" "$kernel"
+test "$(tr -d '\0' < "$work/cmdline" | sed 's/ *$//')" = "$(cat /proc/cmdline)"
+test -L "$root/init"
+for mod in nvme xe; do test -n "$(find "$root/usr/lib/modules" -name "$mod.ko*" -print -quit)"; done
+test "$(modinfo -F filename btrfs)" = '(builtin)'
+for f in /usr/lib/systemd/system-generators/systemd-tpm2-generator /usr/lib/systemd/system/tpm2.target /etc/vconsole.conf /usr/lib/plymouth/script.so /usr/lib/nvpcr/*.nvpcr; do
+  cmp "$root$f" "$f"
+done
+test -L "$root/usr/lib/systemd/system/sysinit.target.wants/systemd-tpm2-setup-early.service"
+grep -Fxq 'Theme=odyssey' "$root/etc/plymouth/plymouthd.conf"
+diff -qr "$work/theme" "$root/usr/share/plymouth/themes/odyssey"
+diff -qr "$work/files" "$root/usr/lib/odyssey"
+# Simulate the initrd -> /run transfer and verify the actual unit graph.
+if [[ $EUID != 0 ]]; then
+  sed -i 's/ 0 0 - / - - - /' "$root/usr/lib/tmpfiles.d/odyssey.conf"
+fi
+systemd-tmpfiles --root="$root" --create odyssey.conf
+cmp "$root/run/odyssey/background.png" "$work/theme/background.png"
+for f in shell-greeter start.sh handoff.sh; do test -x "$root/run/odyssey/$f"; done
+for unit in greetd.service odyssey-plymouth-handoff.service plymouth-quit.service plymouth-quit-wait.service; do
+  test -s "$root/run/systemd/system/$unit.d/90-odyssey-trial.conf"
+done
+SYSTEMD_UNIT_PATH="$root/run/systemd/system:" systemd-analyze verify --man=no greetd.service odyssey-plymouth-handoff.service plymouth-quit.service plymouth-quit-wait.service odyssey-finish.service graphical.target
+echo 'Verified boot components, theme, temporary runtime files and systemd ordering.'
+du -h "$work/test.efi"
+if [[ $mode == --check ]]; then exit 0; fi
+
+# Check the actual unprivileged process can read the initrd's exported files.
+(
+  cd "$root/run"
+  setpriv --reuid=greeter --regid=greeter --init-groups /usr/bin/bash -ec '
+    test -x odyssey/start.sh
+    test -x odyssey/shell-greeter
+    for f in background.png greeter.lua greeter.toml hyprland.desktop; do
+      test -r "odyssey/$f"
+    done
+  '
+)
+mountpoint -q /boot
+cmp "$kernel" /boot/vmlinuz-linux
+grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
+sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
+id=arch-odyssey-angular.efi
+image=/boot/EFI/Linux/$id
+verify_default() {
+  bootctl list --no-pager > "$work/entries" || return 1
+  awk '/title:/ {d=($0 ~ /\(default\)/)} $1=="id:" && d && $2==want {ok=1} END{exit !ok}' want="$1" "$work/entries"
+}
+test ! -e "$image"
+test ! -e "$image.tmp"
+test "$(df -B1 --output=avail /boot | tail -1)" -gt "$(($(stat -c %s "$work/test.efi") + 67108864))"
+if compgen -G '/sys/firmware/efi/efivars/LoaderEntryOneShot-*' >/dev/null; then
+  echo 'An existing one-shot boot is pending. Leaving it unchanged.' >&2
+  exit 1
+fi
+verify_default arch-linux.efi
+rollback() {
+  set +e
+  echo 'Withdrawing the unverified trial entry.' >&2
+  if [[ -e "$work/selected" ]]; then bootctl set-oneshot ''; fi
+  for f in "$image.tmp" "$image"; do
+    if [[ -f "$f" ]]; then unlink "$f"; fi
+  done
+  rm -rf -- "$work"
+}
+trap rollback EXIT
+cp "$work/test.efi" "$image.tmp"
+cmp "$work/test.efi" "$image.tmp"
+mv "$image.tmp" "$image"
+sync -f /boot
+verify_default arch-linux.efi
+grep -Fq "$id" "$work/entries"
+touch "$work/selected"
+bootctl set-oneshot "$id"
+verify_default "$id"
+sha256sum -c "$work/keep.sha256"
+cmp "$work/test.efi" "$image"
+trap 'rm -rf -- "$work"' EXIT
+grep -E 'title:| id:' "$work/entries"
+echo 'Verified one-shot selection. The persistent default remains arch-linux.efi.'

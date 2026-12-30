@@ -48,6 +48,7 @@ struct Ui {
     tx: mpsc::Sender<Action>,
     window: gtk::ApplicationWindow,
     backgrounds: RefCell<Vec<gtk::ApplicationWindow>>,
+    wallpaper: Option<gdk::Texture>,
     monitor_handlers: RefCell<Vec<(gdk::Monitor, glib::SignalHandlerId)>>,
     entrances: Vec<MotionBin>,
     response_motion: MotionBin,
@@ -342,10 +343,8 @@ impl Ui {
             for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
                 window.set_anchor(edge, true);
             }
-            if let Ok(texture) =
-                gdk::Texture::from_file(&gio::File::for_path(&self.config.wallpaper))
-            {
-                let picture = gtk::Picture::for_paintable(&texture);
+            if let Some(texture) = &self.wallpaper {
+                let picture = gtk::Picture::for_paintable(texture);
                 picture.set_content_fit(gtk::ContentFit::Cover);
                 picture.set_can_shrink(true);
                 window.set_child(Some(&picture));
@@ -620,6 +619,7 @@ fn build(
     let (tx, events) = auth::worker(socket, preview);
     let ui = Rc::new(Ui {
         app: app.clone(),
+        wallpaper: gdk::Texture::from_file(&gio::File::for_path(&config.wallpaper)).ok(),
         config,
         preview,
         sessions,
@@ -811,6 +811,47 @@ fn build(
     ui.phase(Phase::Idle);
     for (index, entrance) in ui.entrances.iter().enumerate() {
         entrance.entrance(index as f64 * 45.0);
+    }
+    if let Some(marker) = std::env::var_os("SHELL_GREETER_FRAME_MARKER") {
+        // Report the first panel frame only. Missing presentation feedback must
+        // never delay input or prevent the boot service's independent timeout.
+        let first = Cell::new(None);
+        let reported = Cell::new(false);
+        let fade = !motion::reduced_motion();
+        if fade {
+            ui.window.set_opacity(0.12);
+        }
+        ui.window.add_tick_callback(move |window, clock| {
+            let (frame, time) = first.get().unwrap_or_else(|| {
+                let start = (clock.frame_counter(), clock.frame_time());
+                first.set(Some(start));
+                eprintln!("greeter: first GTK frame requested");
+                start
+            });
+            let elapsed = clock.frame_time() - time;
+            if fade {
+                window.set_opacity(0.12 + 0.88 * (elapsed as f64 / 210000.0).clamp(0.0, 1.0));
+            }
+            if !reported.get()
+                && clock.frame_counter() > frame
+                && let Some(t) = clock
+                    .timings(frame)
+                    .map(|t| t.presentation_time())
+                    .filter(|t| *t > 0)
+            {
+                reported.set(true);
+                eprintln!("greeter: first GTK presentation at {t} us");
+            }
+            if elapsed >= 220000 || !fade && clock.frame_counter() > frame {
+                window.set_opacity(1.0);
+                if let Ok(file) = fs::File::create_new(&marker) {
+                    drop(file);
+                    eprintln!("greeter: login panel drawn");
+                }
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
+        });
     }
     ui.monitors();
     if ui.sessions.is_empty() {

@@ -5,6 +5,7 @@ GREETER_TEST_RUNTIME_DIR=/path/to/private/runtime \
 GREETER_TEST_HYPRLAND_INSTANCE_SIGNATURE=isolated-instance \
 GREETER_TEST_WAYLAND_DISPLAY=wayland-1 python3 tests/greeter_wayland_smoke.py
 
+Set GREETER_TEST_FRAME_MARKER=1 to check boot timing messages and the ready file.
 No PAM or session commands run: the only authentication peer is a fake socket.
 Start the isolated compositor with HYPRLAND_NO_SD_VARS=1,
 HYPRLAND_NO_SD_TARGET=1 and HYPRLAND_NO_SD_NOTIFY=1 so its lifecycle cannot
@@ -13,6 +14,7 @@ replace the live session environment or stop the live desktop services.
 from pathlib import Path
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -47,6 +49,10 @@ with tempfile.TemporaryDirectory(prefix='greeter-protocol-') as directory:
     env = dict(os.environ, XDG_RUNTIME_DIR=runtime, WAYLAND_DISPLAY=display,
                HYPRLAND_INSTANCE_SIGNATURE=instance,
                GDK_BACKEND='wayland', GTK_A11Y='none', GREETD_SOCK=str(sockpath))
+
+    env.pop('SHELL_GREETER_FRAME_MARKER', None)
+    if env.get('GREETER_TEST_FRAME_MARKER') == '1':
+        env['SHELL_GREETER_FRAME_MARKER'] = str(base / 'panel-ready')
 
     def receive(conn):
         def exact(length):
@@ -143,6 +149,8 @@ with tempfile.TemporaryDirectory(prefix='greeter-protocol-') as directory:
                                for output in layers.values()
                                for level in output['levels'].values() for layer in level)
                 assert transition_count() == 0, 'Greeter faded before acknowledgement'
+                if 'SHELL_GREETER_FRAME_MARKER' in env:
+                    assert (base / 'panel-ready').is_file(), 'No login panel signal'
                 capture('greeter-before.png')
                 send(conn, {'type': 'success'})
                 deadline = time.monotonic() + 1
@@ -158,7 +166,13 @@ with tempfile.TemporaryDirectory(prefix='greeter-protocol-') as directory:
                 state = json.loads((base / 'state.json').read_text())
                 assert state['sessions'][state['user']] == 'wayland:test.desktop'
                 assert 'test-only-password' not in (base / 'state.json').read_text()
-            assert not (base / 'client.log').read_text(), (base / 'client.log').read_text()
+            messages = (base / 'client.log').read_text()
+            if 'SHELL_GREETER_FRAME_MARKER' in env:
+                assert re.fullmatch(r'greeter: first GTK frame requested\n'
+                                    r'(greeter: first GTK presentation at [0-9]+ us\n)?'
+                                    r'greeter: login panel drawn\n', messages), messages
+            else:
+                assert not messages, messages
             print('GTK/greetd integration: repeated rejection/retry, prompts, argv, environment, acknowledgement and persistence passed.')
         finally:
             if process.poll() is None:

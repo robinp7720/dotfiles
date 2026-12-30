@@ -27,11 +27,13 @@ fn smooth(t: f64) -> f64 {
 struct Surface {
     window: gtk::ApplicationWindow,
     area: gtk::DrawingArea,
-    painted_black: Rc<Cell<bool>>,
+    picture: Option<gtk::Picture>,
+    painted_opaque: Rc<Cell<bool>>,
 }
 struct Curtain {
     app: gtk::Application,
     alpha: Cell<f64>,
+    wallpaper: Option<gdk::Texture>,
     surfaces: RefCell<Vec<Surface>>,
 }
 impl Curtain {
@@ -52,6 +54,8 @@ impl Curtain {
         let curtain = Rc::new(Self {
             app: app.clone(),
             alpha: Cell::new(alpha),
+            wallpaper: std::env::var_os("SHELL_TRANSITION_WALLPAPER")
+                .and_then(|path| gdk::Texture::from_file(&gtk::gio::File::for_path(path)).ok()),
             surfaces: RefCell::new(Vec::new()),
         });
         curtain.monitors();
@@ -94,23 +98,38 @@ impl Curtain {
                 }
             });
             let area = gtk::DrawingArea::new();
-            let painted_black = Rc::new(Cell::new(false));
-            let painted = painted_black.clone();
+            let painted_opaque = Rc::new(Cell::new(false));
+            let painted = painted_opaque.clone();
             let weak = Rc::downgrade(self);
             area.set_draw_func(move |_, cr, _, _| {
                 if let Some(curtain) = weak.upgrade() {
                     let alpha = curtain.alpha.get();
-                    cr.set_source_rgba(0.0, 0.0, 0.0, alpha);
-                    let _ = cr.paint();
+                    if curtain.wallpaper.is_none() {
+                        cr.set_source_rgba(0.0, 0.0, 0.0, alpha);
+                        let _ = cr.paint();
+                    }
                     painted.set(alpha >= 1.0);
                 }
             });
-            window.set_child(Some(&area));
+            let picture = self.wallpaper.as_ref().map(|texture| {
+                let image = gtk::Picture::for_paintable(texture);
+                image.set_can_shrink(true);
+                image.set_content_fit(gtk::ContentFit::Cover);
+                image.set_opacity(self.alpha.get());
+                image
+            });
+            let overlay = gtk::Overlay::new();
+            overlay.set_child(Some(&area));
+            if let Some(image) = &picture {
+                overlay.add_overlay(image);
+            }
+            window.set_child(Some(&overlay));
             window.present();
             surfaces.push(Surface {
                 window,
                 area,
-                painted_black,
+                picture,
+                painted_opaque,
             });
         }
         for old in self.surfaces.replace(surfaces) {
@@ -120,12 +139,15 @@ impl Curtain {
     fn alpha(&self, alpha: f64) {
         self.alpha.set(alpha);
         for surface in self.surfaces.borrow().iter() {
+            if let Some(picture) = &surface.picture {
+                picture.set_opacity(alpha);
+            }
             surface.area.queue_draw();
         }
     }
     fn painted(&self) -> bool {
         let surfaces = self.surfaces.borrow();
-        !surfaces.is_empty() && surfaces.iter().all(|s| s.painted_black.get())
+        !surfaces.is_empty() && surfaces.iter().all(|s| s.painted_opaque.get())
     }
     fn close(&self) {
         for surface in self.surfaces.borrow_mut().drain(..) {

@@ -27,6 +27,7 @@ env = dict(os.environ, XDG_RUNTIME_DIR=os.environ[required[0]],
            HYPRLAND_INSTANCE_SIGNATURE=os.environ[required[2]],
            GDK_BACKEND='wayland', GTK_A11Y='none')
 env.pop('SHELL_SESSION_REDUCED_MOTION', None)
+env.pop('SHELL_TRANSITION_WALLPAPER', None)
 
 def ipc(*args):
     return subprocess.check_output(['/usr/bin/hyprctl', *args], env=env, text=True)
@@ -71,13 +72,13 @@ try:
                                     env=dict(child_env, **(extra_env or {})),
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-        def covered(process):
+        def covered(process, color=(0, 0, 0)):
             assert select.select([process.stdout], [], [], 2)[0], 'No first-frame handshake'
             assert process.stdout.readline() == 'ready\n'
             assert len(curtains()) == len(outputs), 'Not every output is covered'
             for output in outputs:
                 image = screenshot(output)
-                assert image.getpixel((20, 20)) == (0, 0, 0), 'Handshake preceded opaque frame'
+                assert image.getpixel((20, 20)) == color, 'Handshake preceded opaque frame'
 
         process = launch()
         try:
@@ -100,8 +101,25 @@ try:
                 process.wait()
 
         signal.unlink()
+        wallpaper = temp / 'wall.png'
+        color = (216, 112, 52)
+        Image.new('RGB', (32, 32), color).save(wallpaper)
+        process = launch({'SHELL_TRANSITION_WALLPAPER': str(wallpaper)})
+        try:
+            covered(process, color)
+            signal.touch()
+            _, error = process.communicate(timeout=3)
+            assert process.returncode == 0 and not error, error
+            assert not curtains()
+            print('Shared wallpaper covered every output before the readiness signal.')
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+        signal.unlink()
         started = time.monotonic()
-        process = launch()
+        process = launch({'SHELL_TRANSITION_WALLPAPER': str(temp / 'missing.png')})
         try:
             covered(process)
             _, error = process.communicate(timeout=6)

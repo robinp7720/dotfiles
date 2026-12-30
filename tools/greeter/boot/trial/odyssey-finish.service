@@ -1,0 +1,9 @@
+[Unit]
+Description=Finish Plymouth after the greeter paints its panel
+After=greetd.service odyssey-plymouth-handoff.service
+ConditionPathExists=/run/odyssey/parked
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash /run/odyssey/handoff.sh finish
+TimeoutStopSec=3s

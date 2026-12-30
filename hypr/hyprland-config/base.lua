@@ -5,6 +5,8 @@ hl.env("QT_QPA_PLATFORM", "wayland")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("XCURSOR_THEME", "capitaine-cursors")
 
+-- The trial provides the shared image as wall0.png in greetd's private mount namespace.
+local shared_boot = os.getenv("SHELL_TRANSITION_WALLPAPER") == "/run/odyssey/background.png"
 hl.config({
     general = {
         gaps_in = 5,
@@ -22,7 +24,8 @@ hl.config({
         allow_session_lock_restore = true,
         -- Match the greeter/desktop curtain across the compositor handoff.
         background_color = "rgb(000000)",
-        disable_hyprland_logo = true,
+        disable_hyprland_logo = not shared_boot,
+        force_default_wallpaper = shared_boot and 0 or -1,
         disable_splash_rendering = true,
     },
     animations = {
