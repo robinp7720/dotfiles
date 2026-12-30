@@ -48,10 +48,6 @@ if [[ -r "$HOME/.config/environment" ]]; then
   source "$HOME/.config/environment"
 fi
 
-if [[ -r "$HOME/.config/vigil/shell-integration.zsh" ]]; then
-  source "$HOME/.config/vigil/shell-integration.zsh"
-fi
-
 if [[ -n $VIRTUAL_ENV && -e "${VIRTUAL_ENV}/bin/activate" ]]; then
   source "${VIRTUAL_ENV}/bin/activate"
 fi
@@ -119,6 +115,10 @@ if command -v go >/dev/null 2>&1; then
     path+=("$__go_path/bin")
   fi
   unset __go_bin __go_path
+fi
+
+if [[ -r "$HOME/.config/vigil/shell-integration.zsh" ]]; then
+  source "$HOME/.config/vigil/shell-integration.zsh"
 fi
 
 # Setup android dev tools

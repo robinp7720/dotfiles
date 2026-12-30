@@ -1,381 +1,292 @@
 #!/usr/bin/env bash
-# Print a short next-event line or a structured calendar agenda.
-
-set -euo pipefail
-
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/next-event"
-CACHE_TTL_SECS=120
-OUTPUT_MODE="text"
-BLANK_WHEN_EMPTY=0
-NO_EVENT_TEXT="No upcoming events"
-CALENDAR_BACKEND="${CALENDAR_BACKEND:-auto}"
-QUERY_FROM=""
-QUERY_TO=""
-
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --json)
-      OUTPUT_MODE="json"
-      shift
-      ;;
-    --agenda-json)
-      OUTPUT_MODE="agenda_json"
-      shift
-      ;;
-    --from)
-      [[ $# -ge 2 ]] || { printf '%s\n' "--from requires a date" >&2; exit 2; }
-      QUERY_FROM="$2"
-      shift 2
-      ;;
-    --to)
-      [[ $# -ge 2 ]] || { printf '%s\n' "--to requires a date" >&2; exit 2; }
-      QUERY_TO="$2"
-      shift 2
-      ;;
-    --blank-when-empty)
-      BLANK_WHEN_EMPTY=1
-      shift
-      ;;
-    *)
-      printf 'unknown argument: %s\n' "$1" >&2
-      exit 2
-      ;;
-  esac
-done
-
-if [[ "$OUTPUT_MODE" == "agenda_json" ]]; then
-  [[ -n "$QUERY_FROM" && -n "$QUERY_TO" ]] || {
-    printf '%s\n' "--agenda-json requires --from and --to" >&2
-    exit 2
-  }
-  date -d "$QUERY_FROM" +%F >/dev/null 2>&1 || { printf 'invalid --from date: %s\n' "$QUERY_FROM" >&2; exit 2; }
-  date -d "$QUERY_TO" +%F >/dev/null 2>&1 || { printf 'invalid --to date: %s\n' "$QUERY_TO" >&2; exit 2; }
-  QUERY_FROM="$(date -d "$QUERY_FROM" +%F)"
-  QUERY_TO="$(date -d "$QUERY_TO" +%F)"
-  [[ "$(date -d "$QUERY_TO" +%s)" -gt "$(date -d "$QUERY_FROM" +%s)" ]] || {
-    printf '%s\n' "--to must be after --from" >&2
-    exit 2
-  }
-  CACHE_FILE="$CACHE_DIR/agenda_${QUERY_FROM}_${QUERY_TO}.json"
-else
-  CACHE_FILE="$CACHE_DIR/next_event.json"
-fi
-
-mtime_epoch() {
-  local path="$1"
-  stat -c %Y "$path" 2>/dev/null || stat -f %m "$path" 2>/dev/null || echo 0
-}
-
-write_cache() {
-  local value="$1"
-  local tmp
-  mkdir -p "$CACHE_DIR"
-  tmp="$(mktemp "$CACHE_DIR/calendar.XXXXXX")"
-  printf '%s\n' "$value" > "$tmp"
-  mv "$tmp" "$CACHE_FILE"
-  prune_cache
-}
-
-# Each browsed month leaves an agenda file behind; drop old ones and orphaned temp files.
-prune_cache() {
-  find "$CACHE_DIR" -maxdepth 1 -type f \( \
-    -name 'agenda_*.json' -mtime +7 -o \
-    -name 'calendar.??????' -mmin +60 -o \
-    -name 'next_event.??????' -mmin +60 \
-  \) -delete 2>/dev/null || true
-}
-
-record_empty_json() {
-  if [[ "$OUTPUT_MODE" == "agenda_json" ]]; then
-    python3 - "$QUERY_FROM" "$QUERY_TO" <<'PY'
-import json
-import sys
-print(json.dumps({"healthy": True, "empty": True, "range_start": sys.argv[1], "range_end": sys.argv[2], "events": []}, separators=(",", ":")))
-PY
-  else
-    printf '%s\n' '{"healthy":true,"empty":true}'
-  fi
-}
-
-record_error_json() {
-  local error_message="$1"
-  python3 - "$error_message" "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" <<'PY'
-import json
-import sys
-payload = {"healthy": False, "error": sys.argv[1]}
-if sys.argv[2] == "agenda_json":
-    payload.update({"range_start": sys.argv[3], "range_end": sys.argv[4], "events": []})
-print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-PY
-}
-
-render_cached_json() {
-  local json="$1"
-  if [[ "$OUTPUT_MODE" == "json" || "$OUTPUT_MODE" == "agenda_json" ]]; then
-    printf '%s\n' "$json"
-    exit 0
-  fi
-
-  CALENDAR_JSON="$json" python3 - "$OUTPUT_MODE" "$BLANK_WHEN_EMPTY" "$NO_EVENT_TEXT" <<'PY'
-import json
-import os
-import sys
-
-mode = sys.argv[1]
-blank_when_empty = sys.argv[2] == "1"
-no_event_text = sys.argv[3]
-record = json.loads(os.environ["CALENDAR_JSON"])
-healthy = bool(record.get("healthy"))
-empty = bool(record.get("empty"))
-text = record.get("text") or no_event_text
-
-if not healthy or empty:
-    if blank_when_empty:
-        print("")
-    else:
-        print(no_event_text)
-    raise SystemExit(0)
-
-print(text)
-PY
-  exit 0
-}
-
-current_epoch() {
-  if [[ -n "${NEXT_EVENT_NOW_EPOCH:-}" ]]; then
-    printf '%s\n' "$NEXT_EVENT_NOW_EPOCH"
-  else
-    date +%s
-  fi
-}
-
-try_khal() {
-  command -v khal >/dev/null 2>&1 || return 1
-  local output parsed range_start range_end
-  if [[ "$OUTPUT_MODE" == "agenda_json" ]]; then
-    range_start="$QUERY_FROM"
-    range_end="$QUERY_TO"
-  else
-    range_start="now"
-    range_end="7d"
-  fi
-  if ! output="$(
-    LC_ALL=C khal list \
-      --format '{start-long-full}{tab}{end-long-full}{tab}{uid}{tab}{title}{tab}{location}' \
-      --day-format '' \
-      --once \
-      "$range_start" "$range_end" 2>/dev/null
-  )"; then
-    FETCH_RESULT_KIND="error"
-    FETCH_RESULT_JSON="$(record_error_json "khal command failed")"
-    return 0
-  fi
-  if [[ -z "$output" ]]; then
-    FETCH_RESULT_KIND="empty"
-    FETCH_RESULT_JSON="$(record_empty_json)"
-    return 0
-  fi
-
-  # Pass large agendas on fd 3 to avoid the environment size limit. stdin holds the parser.
-  if ! parsed="$(python3 - "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" 3<<<"$output" 2>/dev/null <<'PY'
+# Keep the existing shell entry point. Querying, parsing and cache I/O share
+# one interpreter, including for large agendas that cannot fit in argv.
+exec python3 - "$@" <<'PY'
+import argparse
 import csv
+import io
 import json
 import os
 import subprocess
-import sys
-from datetime import date
-
-mode, range_start, range_end = sys.argv[1:4]
-def epoch(value):
-    return int(subprocess.run(["date", "-d", value, "+%s"], check=True, capture_output=True, text=True).stdout.strip())
-
-with os.fdopen(3, newline="") as tsv:
-    rows = list(csv.reader(tsv, delimiter="\t"))
-events = []
-for row in rows:
-    if len(row) != 5:
-        raise ValueError(f"expected 5 khal fields, got {len(row)}")
-    start_value, end_value, uid, title, location = row
-    start_epoch = epoch(start_value)
-    end_epoch = epoch(end_value) if end_value else start_epoch
-    event = {
-        "id": uid or f"khal:{start_epoch}:{title}",
-        "title": title,
-        "location": location or None,
-        "calendar": None,
-        "start_epoch": start_epoch,
-        "end_epoch": end_epoch,
-        # A full local day can last 23 or 25 hours when the clocks change.
-        "all_day": (
-            start_value.endswith(" 00:00")
-            and date.fromtimestamp(end_epoch) > date.fromtimestamp(start_epoch)
-        ),
-    }
-    events.append(event)
-
-# Recurring occurrences share an ID; only collapse duplicates at the same start.
-events = sorted({(event["id"], event["start_epoch"]): event for event in events}.values(), key=lambda event: (event["start_epoch"], event["title"], event["id"]))
-if mode == "agenda_json":
-    print("event" if events else "empty")
-    print(json.dumps({"healthy": True, "empty": not events, "range_start": range_start, "range_end": range_end, "events": events}, ensure_ascii=False, separators=(",", ":")))
-else:
-    event = events[0]
-    text = event["title"] + (f" at {event['location']}" if event["location"] else "")
-    event.update({"healthy": True, "text": text})
-    event.pop("calendar", None)
-    event.pop("all_day", None)
-    print("event")
-    print(json.dumps(event, ensure_ascii=False, separators=(",", ":")))
-PY
-)"; then
-    FETCH_RESULT_KIND="error"
-    FETCH_RESULT_JSON="$(record_error_json "failed to parse khal output")"
-    return 0
-  fi
-  FETCH_RESULT_KIND="${parsed%%$'\n'*}"
-  FETCH_RESULT_JSON="${parsed#*$'\n'}"
-}
-
-try_gcalcli() {
-  command -v gcalcli >/dev/null 2>&1 || return 1
-  local output parsed range_start range_end
-  if [[ "$OUTPUT_MODE" == "agenda_json" ]]; then
-    range_start="$QUERY_FROM"
-    range_end="$QUERY_TO"
-  else
-    range_start="now"
-    range_end="7d"
-  fi
-  if ! output="$(gcalcli --nocolor agenda --tsv --details=location --details=calendar --details=id "$range_start" "$range_end" 2>/dev/null)"; then
-    FETCH_RESULT_KIND="error"
-    FETCH_RESULT_JSON="$(record_error_json "gcalcli command failed")"
-    return 0
-  fi
-
-  if ! parsed="$(python3 - "$OUTPUT_MODE" "$QUERY_FROM" "$QUERY_TO" 3<<<"$output" 2>/dev/null <<'PY'
-import csv
-import json
-import os
-import subprocess
-import sys
+import tempfile
 import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
-mode, range_start, range_end = sys.argv[1:4]
-def epoch(value):
-    return int(subprocess.run(["date", "-d", value, "+%s"], check=True, capture_output=True, text=True).stdout.strip())
-def eta(start):
-    now = int(os.environ.get("NEXT_EVENT_NOW_EPOCH", time.time()))
-    minutes = (max(start - now, 0) + 59) // 60
-    if minutes >= 90:
-        hours, rest = divmod(minutes, 60)
-        return f"{hours}h" if rest == 0 else f"{hours}h {rest}m"
-    return f"{minutes} mins"
 
-with os.fdopen(3, newline="") as tsv:
-    rows = list(csv.reader(tsv, delimiter="\t"))
-if not rows:
-    events = []
+def query_date(value):
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        # Keep the older CLI's relative date arguments. Backend records never
+        # go through this path.
+        parsed = subprocess.run(
+            ["date", "-d", value, "+%F"], capture_output=True, text=True, timeout=2
+        )
+        if parsed.returncode:
+            raise argparse.ArgumentTypeError(f"invalid date: {value}")
+        return date.fromisoformat(parsed.stdout.strip())
+
+
+parser = argparse.ArgumentParser(prog="next_event.sh", allow_abbrev=False)
+parser.add_argument("--json", action="store_true")
+parser.add_argument("--agenda-json", action="store_true")
+parser.add_argument("--from", type=query_date, dest="start")
+parser.add_argument("--to", type=query_date, dest="end")
+parser.add_argument("--blank-when-empty", action="store_true")
+args = parser.parse_args()
+backend = os.getenv("CALENDAR_BACKEND") or "auto"
+now = int(os.getenv("NEXT_EVENT_NOW_EPOCH") or time.time())
+ttl = int(os.getenv("NEXT_EVENT_CACHE_TTL_SECS") or 120)
+zone = os.getenv("TZ") or "/".join(time.tzname)
+cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "next-event"
+if args.agenda_json:
+    if not (args.start and args.end):
+        parser.error("--agenda-json requires --from and --to")
+    if args.start >= args.end:
+        parser.error("--to must be after --from")
+    start, end = args.start.isoformat(), args.end.isoformat()
+    cache_file = cache / f"agenda_{start}_{end}.json"
 else:
-    header = [field.strip().lower() for field in rows[0]]
-    events = []
-    for row in rows[1:]:
-        row += [""] * max(0, len(header) - len(row))
+    start, end = "now", "7d"
+    cache_file = cache / "next_event.json"
+
+
+def local_time(value):
+    # A naive datetime resolves through the local timezone for that date.
+    # An explicit UTC offset takes precedence, including during a repeated hour.
+    value = value.strip()
+    if value.endswith((" UTC", " GMT")):
+        value = value[:-4] + "+00:00"
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        # khal's longdatetimeformat is configurable even in the C locale.
+        for fmt in ("%d.%m.%Y %H:%M", "%d %b %Y %H:%M", "%m/%d/%Y %H:%M",
+                    "%Y-%m-%d %I:%M %p"):
+            try:
+                return datetime.strptime(value, fmt)
+            except ValueError:
+                pass
+        raise
+
+
+def epoch(value):
+    stamp = int(value.timestamp())
+    if value.tzinfo is None and datetime.fromtimestamp(stamp) != value.replace(microsecond=0):
+        raise ValueError("nonexistent local time")
+    return stamp
+
+
+def khal_events(rows):
+    for start_value, end_value, uid, title, location in rows:
+        first = local_time(start_value)
+        last = local_time(end_value) if end_value else first
+        if args.agenda_json and not end_value and len(start_value.strip()) == 10:
+            last = first + timedelta(days=1)
+        initial, final = epoch(first), epoch(last)
+        yield {
+            "id": uid or f"khal:{initial}:{title}", "title": title,
+            "location": location or None, "calendar": None,
+            "start_epoch": initial, "end_epoch": final,
+            "all_day": first.time() == last.time() == datetime.min.time()
+                       and last.date() > first.date(),
+        }
+
+
+def gcalcli_events(rows):
+    header = [field.strip().lower() for field in next(rows, [])]
+    for row in rows:
+        if not row:
+            continue
+        row += [""] * max(0, len(header) - len(row), 6 - len(row))
         values = dict(zip(header, row))
-        start_date = values.get("start_date", row[0] if row else "")
-        start_time = values.get("start_time", row[1] if len(row) > 1 else "")
-        end_date = values.get("end_date", row[2] if len(row) > 2 else "")
-        end_time = values.get("end_time", row[3] if len(row) > 3 else "")
-        summary = values.get("summary", values.get("title", row[4] if len(row) > 4 else ""))
-        location = values.get("location", row[5] if len(row) > 5 else "")
-        calendar = values.get("calendar", "")
-        backend_id = values.get("id", "")
+        start_date = values.get("start_date", row[0])
+        start_time = values.get("start_time", row[1])
+        end_date = values.get("end_date", row[2])
+        end_time = values.get("end_time", row[3])
+        title = values.get("summary", values.get("title", row[4])).split(",", 1)[0]
         if not start_date:
             raise ValueError("gcalcli start date is missing")
-        start_epoch = epoch(f"{start_date} {start_time}" if start_time else start_date)
+        first = local_time(f"{start_date} {start_time}")
+        initial = epoch(first)
         if end_time:
-            end_epoch = epoch(f"{end_date or start_date} {end_time}")
-        elif mode == "agenda_json" and end_date:
-            # A date without an end time can resolve to midnight before a timed start.
-            end_epoch = max(start_epoch, epoch(end_date))
-        elif mode == "agenda_json" and not start_time:
-            # The next local midnight can be 23 or 25 hours away.
-            end_epoch = epoch(f"{start_date} +1 day")
+            final = epoch(local_time(f"{end_date or start_date} {end_time}"))
+        elif args.agenda_json and end_date:
+            final = max(initial, epoch(local_time(end_date)))
+        elif args.agenda_json and not start_time:
+            # Advance the local date before converting, even on 23/25-hour days.
+            final = epoch(first + timedelta(days=1))
         else:
-            end_epoch = start_epoch
-        title = summary.split(",", 1)[0]
-        events.append({
-            "id": backend_id or f"gcalcli:{start_epoch}:{title}",
-            "title": title,
-            "location": location or None,
-            "calendar": calendar or None,
-            "start_epoch": start_epoch,
-            "end_epoch": end_epoch,
-            "all_day": not bool(start_time),
-        })
+            final = initial
+        yield {
+            "id": values.get("id") or f"gcalcli:{initial}:{title}", "title": title,
+            "location": values.get("location", row[5]) or None,
+            "calendar": values.get("calendar") or None,
+            "start_epoch": initial, "end_epoch": final, "all_day": not start_time,
+        }
 
-# Recurring occurrences share an ID; only collapse duplicates at the same start.
-events = sorted({(event["id"], event["start_epoch"]): event for event in events}.values(), key=lambda event: (event["start_epoch"], event["title"], event["id"]))
-if mode == "agenda_json":
-    print("event" if events else "empty")
-    print(json.dumps({"healthy": True, "empty": not events, "range_start": range_start, "range_end": range_end, "events": events}, ensure_ascii=False, separators=(",", ":")))
-elif not events:
-    print("empty")
-    print(json.dumps({"healthy": True, "empty": True}, separators=(",", ":")))
+
+def query(provider):
+    env = None
+    if provider == "khal":
+        command = ["khal", "list", "--format",
+                   "{start-long-full}{tab}{end-long-full}{tab}{uid}{tab}{title}{tab}{location}",
+                   "--day-format", "", "--once", start, end]
+        env = dict(os.environ, LC_ALL="C")
+    else:
+        command = ["gcalcli", "--nocolor", "agenda", "--tsv", "--details=location",
+                   "--details=calendar", "--details=id", start, end]
+    # Keep CRs inside quoted TSV fields intact. No shell, environment or argv
+    # round trip for backend data.
+    raw = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                         check=True, timeout=8).stdout
+    rows = csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), delimiter="\t")
+    events = khal_events(rows) if provider == "khal" else gcalcli_events(rows)
+    unique = {}
+    for event in events:
+        if not event["title"].strip() or event["end_epoch"] < event["start_epoch"]:
+            raise ValueError("invalid event")
+        # A recurring series uses one UID across multiple occurrences.
+        unique[event["id"], event["start_epoch"]] = event
+    return sorted(unique.values(), key=lambda event: (event["start_epoch"], event["title"], event["id"]))
+
+
+def fetch():
+    if backend not in ("auto", "khal", "gcalcli"):
+        return {"healthy": False, "error": f"unsupported calendar backend: {backend}"}
+    result = {"healthy": False, "error": "no supported calendar backend found"}
+    for provider in (("khal", "gcalcli") if backend == "auto" else (backend,)):
+        try:
+            events = query(provider)
+        except FileNotFoundError:
+            if backend == "auto":
+                continue
+            result = {"healthy": False, "error": f"{provider} backend requested but not available"}
+        except (OSError, subprocess.SubprocessError):
+            result = {"healthy": False, "error": f"{provider} command failed"}
+        except (ValueError, OverflowError, csv.Error):
+            result = {"healthy": False, "error": f"failed to parse {provider} output"}
+        else:
+            result = {"healthy": True, "provider": provider, "fetched_at": now,
+                      "backend": backend, "timezone": zone}
+            if args.agenda_json:
+                result.update(events=events, empty=not events, range_start=start, range_end=end)
+            elif events:
+                result.update(events[0])
+            else:
+                result.update(empty=True)
+            if events:
+                break
+    return result
+
+
+def read_cache(path):
+    try:
+        data = json.loads(path.read_text())
+        if (data["healthy"] and data["backend"] == backend and data["timezone"] == zone
+                and 0 <= now - data["fetched_at"] < ttl):
+            return data
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
+def next_from_agenda():
+    # A current month can answer the next-event query through its boundary.
+    # Never infer an empty week from an incomplete range, or from khal alone
+    # when auto selection would fall through to gcalcli for an empty week.
+    today = date.fromtimestamp(now)
+    first = today.replace(day=1)
+    after = (first + timedelta(days=32)).replace(day=1)
+    data = read_cache(cache / f"agenda_{first}_{after}.json")
+    if not data or data.get("range_start") != str(first) or data.get("range_end") != str(after):
+        return None
+    until = datetime.fromtimestamp(now) + timedelta(days=7)
+    until_epoch = int(until.timestamp())
+    result = {key: data[key] for key in ("healthy", "provider", "fetched_at", "backend", "timezone")}
+    for event in data["events"]:
+        if event["start_epoch"] >= until_epoch:
+            break
+        if event["start_epoch"] >= now or event["end_epoch"] > now:
+            result.update(event)
+            return result
+    if until.date() >= after or (backend == "auto" and data["provider"] == "khal"):
+        return None
+    return dict(result, empty=True)
+
+
+def write_cache(data):
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=cache, prefix="calendar.", delete=False) as tmp:
+        json.dump(data, tmp, ensure_ascii=False, separators=(",", ":"))
+        tmp.write("\n")
+    os.replace(tmp.name, cache_file)
+    for path in cache.iterdir():
+        name = path.name
+        if name.startswith("agenda_") and name.endswith(".json"):
+            age = 7 * 86400
+        elif name.startswith(("calendar.", "next_event.")) and len(path.suffix) in (7, 9):
+            age = 3600
+        else:
+            continue
+        try:
+            if time.time() - path.stat().st_mtime > age:
+                path.unlink()
+        except OSError:
+            pass
+
+
+def get_calendar():
+    data = read_cache(cache_file)
+    if not args.agenda_json:
+        if data and not data.get("empty") and data["end_epoch"] <= now and data["start_epoch"] < now:
+            data = None
+        agenda = next_from_agenda()
+        if agenda and (not data or data["fetched_at"] <= agenda["fetched_at"]):
+            return agenda
+    if data:
+        return data
+    data = fetch()
+    if data["healthy"]:
+        try:
+            write_cache(data)
+        except OSError:
+            pass  # A read-only cache must not lose a successful backend response.
+    return data
+
+
+def eta(stamp):
+    minutes = (max(stamp - now, 0) + 59) // 60
+    if minutes >= 90:
+        hours, rest = divmod(minutes, 60)
+        return f"{hours}h" if not rest else f"{hours}h {rest}m"
+    return f"{minutes} mins"
+
+
+data = get_calendar()
+provider = data.pop("provider", None)
+data.pop("backend", None)
+data.pop("timezone", None)
+text = "" if args.blank_when_empty else "No upcoming events"
+if args.agenda_json:
+    if not data["healthy"]:
+        data.update(range_start=start, range_end=end, events=[])
+elif data["healthy"] and not data.get("empty"):
+    text = data["title"]
+    data.pop("calendar", None)
+    all_day = data.pop("all_day")
+    if provider == "gcalcli":
+        if all_day:
+            data["end_epoch"] = data["start_epoch"]
+        else:
+            text += f" in {eta(data['start_epoch'])}"
+    if data["location"]:
+        text += f" at {data['location']}"
+    data["text"] = text
+
+if args.agenda_json or args.json:
+    print(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 else:
-    event = events[0]
-    text = event["title"]
-    if not event["all_day"]:
-        text += f" in {eta(event['start_epoch'])}"
-    if event["location"]:
-        text += f" at {event['location']}"
-    event.update({"healthy": True, "text": text})
-    event.pop("calendar", None)
-    event.pop("all_day", None)
-    print("event")
-    print(json.dumps(event, ensure_ascii=False, separators=(",", ":")))
+    print(text)
 PY
-)"; then
-    FETCH_RESULT_KIND="error"
-    FETCH_RESULT_JSON="$(record_error_json "failed to parse gcalcli output")"
-    return 0
-  fi
-  FETCH_RESULT_KIND="${parsed%%$'\n'*}"
-  FETCH_RESULT_JSON="${parsed#*$'\n'}"
-}
-
-fetch_calendar_json() {
-  local khal_empty_json="" khal_error_json=""
-  case "$CALENDAR_BACKEND" in
-    auto)
-      if try_khal; then
-        if [[ "$FETCH_RESULT_KIND" == "event" ]]; then printf '%s\n' "$FETCH_RESULT_JSON"; return 0; fi
-        if [[ "$FETCH_RESULT_KIND" == "empty" ]]; then khal_empty_json="$FETCH_RESULT_JSON"; else khal_error_json="$FETCH_RESULT_JSON"; fi
-      fi
-      if try_gcalcli; then printf '%s\n' "$FETCH_RESULT_JSON"; return 0; fi
-      if [[ -n "$khal_empty_json" ]]; then printf '%s\n' "$khal_empty_json"
-      elif [[ -n "$khal_error_json" ]]; then printf '%s\n' "$khal_error_json"
-      else record_error_json "no supported calendar backend found"; fi
-      ;;
-    khal)
-      if try_khal; then printf '%s\n' "$FETCH_RESULT_JSON"; else record_error_json "khal backend requested but not available"; fi
-      ;;
-    gcalcli)
-      if try_gcalcli; then printf '%s\n' "$FETCH_RESULT_JSON"; else record_error_json "gcalcli backend requested but not available"; fi
-      ;;
-    *) record_error_json "unsupported calendar backend: $CALENDAR_BACKEND" ;;
-  esac
-}
-
-now_epoch="$(current_epoch)"
-if [[ -f "$CACHE_FILE" ]]; then
-  cache_mtime="$(mtime_epoch "$CACHE_FILE")"
-  age=$(( now_epoch - cache_mtime ))
-  # A clock correction can leave a cache timestamp in the future.
-  if [[ "$age" -ge 0 && "$age" -lt "$CACHE_TTL_SECS" && -s "$CACHE_FILE" ]]; then
-    render_cached_json "$(<"$CACHE_FILE")"
-  fi
-fi
-
-calendar_json="$(fetch_calendar_json)"
-write_cache "$calendar_json"
-render_cached_json "$calendar_json"

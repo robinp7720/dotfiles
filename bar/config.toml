@@ -8,6 +8,9 @@ battery_critical_percent = 7
 work_completed_seconds = 30
 critical_snooze_seconds = 300
 
+# The launcher stays visible. Full status buttons follow this order.
+# Reduced bars support workspaces, focused_app, focused_title, critical_warning and clock.
+# Send SIGHUP to reload modules, output selection, thresholds, experience, routines and CSS.
 [modules]
 full = [
   "workspaces",
@@ -25,18 +28,16 @@ full = [
 reduced = ["workspaces", "focused_title", "critical_warning", "clock"]
 
 [freshness]
-compositor_seconds = 10
+# Quiet event streams report disconnections directly.
 resources_seconds = 15
 ai_usage_seconds = 45
 power_seconds = 30
-network_seconds = 30
 brightness_seconds = 10
-bluetooth_seconds = 30
-media_seconds = 15
-calendar_seconds = 60
-activity_seconds = 45
+calendar_seconds = 130
 timers_seconds = 5
 
+# Initial delay after a failure, in seconds. Restart Vigil after changing
+# freshness, retry delays, notification policy, style geometry or locale.
 [retry_backoff]
 compositor_seconds = 2
 power_seconds = 8
@@ -45,7 +46,6 @@ brightness_seconds = 5
 bluetooth_seconds = 8
 media_seconds = 8
 calendar_seconds = 30
-activity_seconds = 5
 
 [experience]
 motion = "calm"
@@ -66,6 +66,7 @@ history_days = 7
 history_limit = 100
 visible_limit = 3
 dnd_queue_limit = 20
+# Limit default previews. History actions use the low and normal timeouts below.
 preview_seconds = 8
 low_timeout_seconds = 10
 normal_timeout_seconds = 30

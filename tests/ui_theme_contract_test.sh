@@ -97,6 +97,10 @@ assert_not_contains bar/style.css \
   'min-width: 360px;'
 assert_not_contains bar/style.css \
   '.context-chip.is-playing .context-icon,'
+assert_contains bar/style.css 'animation: meaningful-pulse 680ms ease-in-out;'
+assert_contains bar/style.css '.context-chip.is-complete .context-icon {'
+assert_contains bar/style.css 'window.ambient-off .context-chip.is-complete .context-icon,'
+assert_contains bar/style.css '.context-chip.is-running .context-icon {'
 assert_not_contains bar/style.css \
   'button.system-module.charging image,'
 assert_contains bar/style.css \

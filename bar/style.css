@@ -336,7 +336,16 @@ button.system-module:active,
   animation: failure-shake 420ms ease-out both;
 }
 
-.context-chip.is-running .context-icon,
+/* A sustained command keeps its icon and label without continuous redraws.
+ * Distinct animations let a fast completion interrupt the starting pulse. */
+.context-chip.is-running .context-icon {
+  animation: meaningful-pulse 680ms ease-in-out;
+}
+
+.context-chip.is-complete .context-icon {
+  animation: state-pop 520ms ease-out;
+}
+
 .bluetooth-scan-spinner {
   animation: meaningful-pulse 1250ms ease-in-out infinite;
 }
@@ -348,6 +357,7 @@ button.system-module:active,
 
 window.ambient-off .workspace-button.urgent,
 window.ambient-off .context-chip.is-running .context-icon,
+window.ambient-off .context-chip.is-complete .context-icon,
 window.ambient-off .context-chip.critical,
 window.ambient-off .warning-chip.critical {
   animation: none;
@@ -597,6 +607,7 @@ window.control-center-window scale:focus-visible {
   button.system-module.state-changed,
   .context-chip.context-arrived,
   .context-chip.is-running .context-icon,
+  .context-chip.is-complete .context-icon,
   .bluetooth-scan-spinner,
   .context-chip.critical,
   .warning-chip.critical,
@@ -2335,6 +2346,13 @@ window.control-center-window .quick-tile {
 window.control-center-window .quick-tile.enabled {
   background: mix(@cockpit_shell, @primary, 0.10);
   border-color: mix(@cockpit_shell, @primary, 0.24);
+}
+window.control-center-window .quick-tile.is-pending {
+  border-color: alpha(@primary, 0.8);
+}
+window.control-center-window .quick-tile.has-error {
+  border-color: alpha(@error, 0.8);
+  background: mix(@cockpit_shell, @error, 0.12);
 }
 window.control-center-window button.quick-tile-body {
   min-height: 44px;
