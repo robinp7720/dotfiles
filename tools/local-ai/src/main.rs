@@ -1,0 +1,71 @@
+mod search;
+mod voice;
+
+use anyhow::{Result, ensure};
+use clap::{Parser, Subcommand};
+use std::path::Path;
+use std::process::Command;
+
+#[derive(Parser)]
+#[command(about = "Offline OpenVINO tools. LOCAL_AI_DEVICE=auto|NPU|GPU|CPU")]
+struct Cli {
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(Subcommand)]
+enum Action {
+    /// Start dictation, or stop and type into the same window
+    Dictate,
+    /// Transcribe a recording to stdout
+    Transcribe { file: String },
+    /// Refresh the semantic cache from LocalSearch
+    Index,
+    /// Find documents by meaning
+    Search {
+        #[arg(long)]
+        json: bool,
+        query: String,
+    },
+    /// Ask the local model a question
+    Chat { prompt: String },
+    /// Serve a local OpenAI-compatible chat endpoint
+    Serve {
+        #[arg(long, default_value_t = 8765)]
+        port: u16,
+    },
+    /// Compare warm inference on each available processor
+    Benchmark {
+        #[arg(long, default_value_t = 10)]
+        seconds: u32,
+    },
+}
+
+const TOOL: &str = env!("CARGO_MANIFEST_DIR");
+
+fn inference() -> Command {
+    let dir = Path::new(TOOL);
+    let mut cmd = Command::new(dir.join(".venv/bin/python"));
+    cmd.arg(dir.join("inference.py")).env("HF_HUB_OFFLINE", "1");
+    cmd
+}
+
+fn main() -> Result<()> {
+    let args = match Cli::parse().action {
+        Action::Dictate => {
+            let result = voice::toggle();
+            if let Err(err) = &result {
+                voice::notify(&format!("Dictation failed. {err}"));
+            }
+            return result;
+        }
+        Action::Index => return search::index(),
+        Action::Search { query, json } => return search::find(query.trim(), json),
+        Action::Chat { prompt } => ["chat", &prompt].map(str::to_owned),
+        Action::Transcribe { file } => ["transcribe".into(), file],
+        Action::Serve { port } => ["serve".into(), port.to_string()],
+        Action::Benchmark { seconds } => ["benchmark".into(), seconds.to_string()],
+    };
+    use std::os::unix::process::CommandExt;
+    Err(inference().args(args).exec().into())
+}

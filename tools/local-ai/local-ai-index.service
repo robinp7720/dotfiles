@@ -1,0 +1,9 @@
+[Unit]
+Description=Update local semantic search from GNOME LocalSearch
+ConditionEnvironment=XDG_SESSION_CLASS=user
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/local-ai index
+Nice=10
+UMask=0077

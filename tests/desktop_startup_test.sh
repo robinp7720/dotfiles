@@ -96,6 +96,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         env.pop('DISPLAY', None)  # Optional, absent in some Wayland sessions.
         env.update(
             PATH=f'{bin_dir}:{env["PATH"]}',
+            XDG_SESSION_CLASS='user',
             STARTUP_TEST_STATE=str(state_path), STARTUP_TEST_FAIL=fail,
             WAYLAND_DISPLAY='wayland-new', XDG_CURRENT_DESKTOP=compositor, BROWSER='firefox',
             HYPRLAND_INSTANCE_SIGNATURE='hyprland-new', NIRI_SOCKET='/run/niri-new',
@@ -122,6 +123,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         assert set(state['started_units']) == services, state
         imported = state['environment']
         assert imported['BROWSER'] == 'firefox', imported
+        assert imported['XDG_SESSION_CLASS'] == 'user', imported
         assert imported['WAYLAND_DISPLAY'] == 'wayland-new', imported
         assert 'DISPLAY' not in imported, imported
         if compositor == 'hyprland':

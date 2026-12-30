@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh semantic search after login and every 10 minutes
+
+[Timer]
+OnStartupSec=2min
+OnUnitInactiveSec=10min
+
+[Install]
+WantedBy=timers.target
