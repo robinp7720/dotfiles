@@ -32,9 +32,6 @@ case "$1" in
     if ((i==140)); then echo 'Panel timeout. Releasing splash.'; fi
     timeout -k 1 2 plymouth quit --retain-splash || :
     report_mode greeter
-    if [[ -r /run/odyssey-plymouth.log ]]; then
-      grep -E "Loading boot splash theme|Could not start default splash|Trying .*splash|[Pp]ixel display added|[Nn]ew root mounted" /run/odyssey-plymouth.log || :
-    fi
     # Observe the gap independently of login, even if debugfs is unavailable.
     /usr/bin/python -I -S -u /run/odyssey/observe.py || : ;;
 esac

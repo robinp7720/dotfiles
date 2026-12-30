@@ -51,7 +51,7 @@ chmod 644 "$work/files/"{*.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
 grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
-sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular runtime theme trial)"/' /etc/os-release > "$work/os-release"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular quiet trial)"/' /etc/os-release > "$work/os-release"
 cat > "$work/hooks/angular_handoff" <<'HOOK'
 build() {
   local src
@@ -94,6 +94,14 @@ test -x "$root/usr/bin/busybox"
 for unit in plymouth-start plymouth-switch-root; do
   cmp "$work/$unit.conf" "$root/etc/systemd/system/$unit.service.d/90-odyssey.conf"
 done
+# Plymouth also prints file tracing to its default VT. Check the packed image.
+if tr -d '\0' < "$work/cmdline" | grep -Eq '(^|[[:space:]])plymouth[.]debug([=[:space:]]|$)' ||
+   grep -Eq '^[[:space:]]*ExecStart[^=]*=.*--debug([=[:space:]-]|$)' \
+     "$root/usr/lib/systemd/system/plymouth-start.service" \
+     "$root/etc/systemd/system/plymouth-start.service.d/"*.conf; then
+  echo 'Refusing to queue a splash with console tracing enabled.' >&2
+  exit 1
+fi
 # Exercise the exact copy commands in the extracted initrd before loading the theme.
 (
   cd "$root"
@@ -137,7 +145,7 @@ mountpoint -q /boot
 cmp "$kernel" /boot/vmlinuz-linux
 grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
 sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
-id=arch-odyssey-runtime.efi
+id=arch-odyssey-quiet.efi
 image=/boot/EFI/Linux/$id
 verify_default() {
   bootctl list --no-pager > "$work/entries" || return 1
