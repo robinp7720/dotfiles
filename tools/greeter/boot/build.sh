@@ -52,7 +52,7 @@ chmod 644 "$work/files/"{*.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
 grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
-sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular desktop handoff trial)"/' /etc/os-release > "$work/os-release"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular early splash trial)"/' /etc/os-release > "$work/os-release"
 cat > "$work/hooks/angular_handoff" <<'HOOK'
 build() {
   local src
@@ -61,7 +61,10 @@ build() {
     add_file "$ANGULAR_STAGE/$src.conf" "/etc/systemd/system/$src.service.d/90-odyssey.conf" 644
   done
   # The host and the normal initramfs retain the user's chosen distribution theme.
-  sed -i 's/^Theme=.*/Theme=odyssey/' "$BUILDROOT/etc/plymouth/plymouthd.conf"
+  # Start on the firmware framebuffer while xe initializes. Keep Plymouth's
+  # normal fallback for firmware modes it cannot use.
+  sed -i -e '/^[[:space:]]*\(UseSimpledrm\|UseSimpledrmNoLuks\|ShowDelay\)[[:space:]]*=/d' \
+    -e 's/^Theme=.*/Theme=odyssey\nUseSimpledrm=1\nShowDelay=0/' "$BUILDROOT/etc/plymouth/plymouthd.conf"
   for src in "$ANGULAR_STAGE"/theme/*; do
     add_file "$src" "/usr/share/plymouth/themes/odyssey/${src##*/}" 644
   done
@@ -88,7 +91,11 @@ for f in /usr/lib/systemd/system-generators/systemd-tpm2-generator /usr/lib/syst
   cmp "$root$f" "$f"
 done
 test -L "$root/usr/lib/systemd/system/sysinit.target.wants/systemd-tpm2-setup-early.service"
-grep -Fxq 'Theme=odyssey' "$root/etc/plymouth/plymouthd.conf"
+for setting in Theme=odyssey UseSimpledrm=1 ShowDelay=0; do
+  grep -Fxq "$setting" "$root/etc/plymouth/plymouthd.conf"
+done
+cmp /usr/lib/plymouth/renderers/drm.so "$root/usr/lib/plymouth/renderers/drm.so"
+grep -Fq 'Plymouth.SetDisplayHotplugFunction' "$work/theme/odyssey.script"
 diff -qr "$work/theme" "$root/usr/share/plymouth/themes/odyssey"
 diff -qr "$work/files" "$root/usr/lib/odyssey"
 test -x "$root/usr/bin/busybox"
@@ -148,7 +155,7 @@ mountpoint -q /boot
 cmp "$kernel" /boot/vmlinuz-linux
 grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
 sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
-id=arch-odyssey-desktop.efi
+id=arch-odyssey-early.efi
 image=/boot/EFI/Linux/$id
 verify_default() {
   bootctl list --no-pager > "$work/entries" || return 1

@@ -183,6 +183,13 @@ c++ -std=c++23 -O2 tests/greeter_first_frame.cpp $(pkg-config --cflags --libs gb
 "$theme/verify" "$theme/background.png"
 ```
 
+The trial sets `UseSimpledrm=1` and `ShowDelay=0` in its initrd so Plymouth can
+start on the firmware framebuffer while xe initializes. The script resizes
+the wallpaper and recenters Angular when the native display appears. If the
+firmware mode is unsuitable, Plymouth can wait for xe. A brief pause can
+still occur while the firmware framebuffer is unavailable. Check initial
+display ownership with `journalctl -b -o short-monotonic -u plymouth-start`.
+
 Before Plymouth starts, the initrd copies the trial theme to
 `/run/plymouth/themes/odyssey`. The descriptor, script and frames stay
 accessible when Plymouth changes root before the Intel renderer is ready.
@@ -224,7 +231,7 @@ journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
 To cancel a pending trial, use `sudo bootctl set-oneshot ''`. Hold Space at
 startup to select the regular Arch Linux or recovery entry. The boot after the
 trial uses the persistent default. Once back on the normal image, remove only
-`/boot/EFI/Linux/arch-odyssey-desktop.efi` to retire the trial before rebuilding.
+`/boot/EFI/Linux/arch-odyssey-early.efi` to retire the trial before rebuilding.
 
 ## Deployment and rollback
 

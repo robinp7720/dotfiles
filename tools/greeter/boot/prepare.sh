@@ -33,17 +33,35 @@ THEME
 # behind every animation and prompt, including on scaled HiDPI displays.
 cat > "$out/odyssey.script" <<'SCRIPT'
 wall = Image("background.png");
-w = Window.GetWidth(0);
-h = Window.GetHeight(0);
-scale = w / wall.GetWidth();
-if (h / wall.GetHeight() > scale)
-    scale = h / wall.GetHeight();
-back = wall.Scale(Math.Int(wall.GetWidth()*scale), Math.Int(wall.GetHeight()*scale));
-background = Sprite(back);
-background.SetPosition(Window.GetX() + (w - back.GetWidth())/2, Window.GetY() + (h - back.GetHeight())/2, -10);
+background = Sprite();
+fun fit_wallpaper() {
+    w = Window.GetWidth(0);
+    h = Window.GetHeight(0);
+    if (!w || !h) return;
+    scale = w / wall.GetWidth();
+    if (h / wall.GetHeight() > scale)
+        scale = h / wall.GetHeight();
+    back = wall.Scale(Math.Int(wall.GetWidth()*scale), Math.Int(wall.GetHeight()*scale));
+    background.SetImage(back);
+    background.SetPosition(Window.GetX() + (w - back.GetWidth())/2, Window.GetY() + (h - back.GetHeight())/2, -10);
+}
+fit_wallpaper();
 SCRIPT
 cat "$angular/angular.script" >> "$out/odyssey.script"
 cat >> "$out/odyssey.script" <<'SCRIPT'
+
+// The firmware renderer can disappear before the native panel is added.
+fun refit_display() {
+    if (!Window.GetWidth(0) || !Window.GetHeight(0)) return;
+    fit_wallpaper();
+    screen.w = Window.GetWidth(0);
+    screen.h = Window.GetHeight(0);
+    screen.half.w = screen.w / 2;
+    screen.half.h = screen.h / 2;
+    flyingman_sprite.SetX(Window.GetX() + screen.half.w - flyingman_image[0].GetWidth()/2);
+    flyingman_sprite.SetY(Window.GetY() + screen.half.h - flyingman_image[0].GetHeight()/2);
+}
+Plymouth.SetDisplayHotplugFunction(refit_display);
 
 fun finish_splash() {
     flyingman_sprite.SetOpacity(0);
