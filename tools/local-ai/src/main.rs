@@ -1,4 +1,3 @@
-mod search;
 mod voice;
 
 use anyhow::{Result, ensure};
@@ -19,8 +18,6 @@ enum Action {
     Dictate,
     /// Transcribe a recording to stdout
     Transcribe { file: String },
-    /// Refresh the semantic cache from LocalSearch
-    Index,
     /// Find documents by meaning
     Search {
         #[arg(long)]
@@ -59,8 +56,13 @@ fn main() -> Result<()> {
             }
             return result;
         }
-        Action::Index => return search::index(),
-        Action::Search { query, json } => return search::find(query.trim(), json),
+        Action::Search { query, json } => {
+            let format = if json { "--json" } else { "--detailed" };
+            return Err(Command::new("localsearch")
+                .args(["search", "--semantic", format, "--", &query])
+                .exec()
+                .into());
+        }
         Action::Chat { prompt } => ["chat", &prompt].map(str::to_owned),
         Action::Transcribe { file } => ["transcribe".into(), file],
         Action::Serve { port } => ["serve".into(), port.to_string()],
