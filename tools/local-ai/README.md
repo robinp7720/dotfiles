@@ -1,11 +1,18 @@
 # Local AI on Arch Linux
 
 Press **Super+D** in a text field, speak, then press **Super+D** again.
-Whisper Base detects the language. Dictation stops after 29 seconds and
-types a single line with wtype. The recorder keeps audio in memory. It
-doesn't use the clipboard or press Enter. It compares the focused window
-before and after recording and discards the result on a mismatch. Stay in
-the same field, since a window can contain multiple tabs and fields.
+Vigil shows elapsed time, the microphone level, a mute warning and
+transcription progress. Recording stops automatically at 29 seconds.
+Press **Super+Shift+D** or run `local-ai cancel` to discard the recording
+or a pending transcript. Switching windows, locking the session or
+suspending also cancels dictation. Stay in the same field until the text
+appears. The focus check cannot distinguish tabs or fields in one window.
+
+Whisper Base detects the language. Audio stays in memory and wtype inserts
+a single line without using the clipboard or pressing Enter. The private
+user socket starts Whisper when recording begins. The worker receives
+audio only when recording finishes and exits after 90 seconds of inactivity.
+Without the socket, the CLI loads Whisper separately for each recording.
 
 Open Luma with **Super+Space** and type `semantic: travel receipts`.
 Ordinary file queries still use Luma's existing backend. Multilingual MiniLM
@@ -52,14 +59,16 @@ Log out and back in after joining the group.
 ```bash
 sudo pacman -S --needed python localsearch tinysparql glib2-devel meson ninja base-devel \
   openvino openvino-intel-npu-plugin json-glib gobject-introspection \
-  pipewire ffmpeg wtype libnotify alsa-utils intel-npu-driver intel-npu-compiler \
+  pipewire wireplumber ffmpeg wtype libnotify alsa-utils intel-npu-driver intel-npu-compiler \
   intel-compute-runtime
 sudo usermod -aG render "$USER"
 ```
 
 ```bash
 cd ~/.dotfiles
-git submodule update --init tools/launcher tools/localsearch
+git submodule update --init tools/bar tools/launcher tools/localsearch
+cargo build --release --locked --manifest-path tools/bar/Cargo.toml --bin vigil
+systemctl --user restart vigil.service
 cargo build --release --locked --manifest-path tools/launcher/Cargo.toml --bin Luma
 tools/local-ai/install.sh
 ```
@@ -67,7 +76,8 @@ tools/local-ai/install.sh
 Restart an older Luma background process or log back in to load the
 updated provider. The installer builds the Rust CLI, links it into
 `~/.local/bin`, installs OpenVINO GenAI in a private environment, downloads
-pinned model revisions from Hugging Face and installs the LocalSearch fork. Runtime
+pinned model revisions from Hugging Face, enables `local-ai-whisper.socket`
+and installs the LocalSearch fork. Runtime
 inference uses local files. The models occupy about 1.1 GiB under
 `~/.local/share/local-ai`. Compiled models under its `cache` directory use
 additional space and can be regenerated. Rerun the installer if the checkout moves.

@@ -16,6 +16,8 @@ struct Cli {
 enum Action {
     /// Start dictation, or stop and type into the same window
     Dictate,
+    /// Discard pending speech or transcription
+    Cancel,
     /// Transcribe a recording to stdout
     Transcribe { file: String },
     /// Find documents by meaning
@@ -49,6 +51,7 @@ fn inference() -> Command {
 
 fn main() -> Result<()> {
     let args = match Cli::parse().action {
+        Action::Cancel => return voice::cancel(),
         Action::Dictate => {
             let result = voice::toggle();
             if let Err(err) = &result {
