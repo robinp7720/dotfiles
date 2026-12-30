@@ -199,6 +199,14 @@ This wait runs independently of login. The greeter logs its first frame request
 and presentation time when GTK supplies feedback. Exercise the marker in the
 isolated compositor with `GREETER_TEST_FRAME_MARKER=1 python3 tests/greeter_wayland_smoke.py`.
 
+While the greeter owns the display, the trial prepares the dormant console
+framebuffer with a copy of the public login wallpaper. This covers the gap
+between compositors on the laptop panel. It checks the active VT, graphics
+mode, framebuffer owner, pixel format, geometry and row pitch before writing.
+It leaves VT switching and console driver bindings alone. A configuration
+mismatch skips the copy. The trial launcher delays desktop plugins until
+Hyprland starts, then reloads the config with its regular ABI checks.
+
 The finish service uses Python to watch for the greeter UI process to exit
 for up to five minutes. It then samples tty1's text/graphics mode, display
 activity and framebuffer owner names for four seconds. It never reads screen
@@ -216,7 +224,7 @@ journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
 To cancel a pending trial, use `sudo bootctl set-oneshot ''`. Hold Space at
 startup to select the regular Arch Linux or recovery entry. The boot after the
 trial uses the persistent default. Once back on the normal image, remove only
-`/boot/EFI/Linux/arch-odyssey-quiet.efi` to retire the trial before rebuilding.
+`/boot/EFI/Linux/arch-odyssey-desktop.efi` to retire the trial before rebuilding.
 
 ## Deployment and rollback
 

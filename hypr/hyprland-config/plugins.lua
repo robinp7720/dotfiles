@@ -1,3 +1,13 @@
+-- On the boot trial, let the desktop take over scanout before loading hooks.
+-- A normal reload still performs all compatibility and configuration checks.
+if os.getenv("ODYSSEY_DEFER_PLUGINS") == "1" then
+    hl.on("hyprland.start", function()
+        hl.env("ODYSSEY_DEFER_PLUGINS", "0")
+        hl.exec_cmd("/usr/bin/hyprctl reload")
+    end)
+    return
+end
+
 -- Preferences and autoloading for Hyprland plugins.
 local home = assert(os.getenv("HOME"), "HOME is required")
 local data_home = os.getenv("XDG_DATA_HOME") or (home .. "/.local/share")

@@ -10,6 +10,8 @@ test -r "$angular/angular.script"
 test -f "$wall"
 magick "$wall" -auto-orient -resize '2880x1800^' -gravity center -extent 2880x1800 \
   -blur 0x5 -fill '#100d18' -colorize 25% -strip -depth 8 "PNG24:$out/background.png"
+# Preconvert the console copy as the wallpaper owner, outside the login path.
+magick "$out/background.png" -alpha opaque -depth 8 BGRA:- | gzip -n -1 > "$out/console.bgra.gz"
 # Stock Angular frames are opaque RGB on black. Preserve the bright dots,
 # rolling off alpha near black to avoid a rectangular matte.
 for i in {0..29}; do

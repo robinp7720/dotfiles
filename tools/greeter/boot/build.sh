@@ -39,7 +39,8 @@ done
 for file in greetd.conf park.conf skip.conf odyssey-finish.service odyssey.conf greeter.lua; do
   install -m644 "$here/trial/$file" "$work/files/"
 done
-install -m644 "$here/trial/observe.py" "$backend/system.sha256" "$work/files/"
+test "$(gzip -dc "$theme/console.bgra.gz" | wc -c)" -eq $((2880 * 1800 * 4))
+install -m644 "$theme/console.bgra.gz" "$here/trial/observe.py" "$backend/system.sha256" "$work/files/"
 install -m755 "$backend/libaquamarine.so.15" "$here"/trial/{handoff,start,launch}.sh "$here/../target/release/shell-greeter" "$work/files/"
 sed 's|/usr/local/libexec/shell-greeter-compositor|/run/odyssey/start.sh|' /etc/greetd/config.toml > "$work/files/greetd.toml"
 sed 's|^wallpaper = .*|wallpaper = "/run/odyssey/background.png"|' /etc/shell-greeter/config.toml > "$work/files/greeter.toml"
@@ -51,7 +52,7 @@ chmod 644 "$work/files/"{*.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
 grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
-sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular quiet trial)"/' /etc/os-release > "$work/os-release"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular desktop handoff trial)"/' /etc/os-release > "$work/os-release"
 cat > "$work/hooks/angular_handoff" <<'HOOK'
 build() {
   local src
@@ -141,11 +142,13 @@ if [[ $mode == --check ]]; then exit 0; fi
     done
   '
 )
+# Only read layout metadata on the live machine. The trial paints at the greeter.
+python -I -S "$root/run/odyssey/observe.py" --check-console
 mountpoint -q /boot
 cmp "$kernel" /boot/vmlinuz-linux
 grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
 sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
-id=arch-odyssey-quiet.efi
+id=arch-odyssey-desktop.efi
 image=/boot/EFI/Linux/$id
 verify_default() {
   bootctl list --no-pager > "$work/entries" || return 1

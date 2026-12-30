@@ -6,6 +6,8 @@ unset AQ_PRESERVE_OUTPUTS_ON_EXIT ODYSSEY_FIRST_FRAME
 args=()
 if [[ $1 == greeter ]]; then
   args=(-- --config /etc/shell-greeter/hyprland.lua)
+elif [[ $1 == desktop ]]; then
+  export ODYSSEY_DEFER_PLUGINS=1
 fi
 if [[ -r "$dir/libaquamarine.so.15" ]] && sha256sum --check --status "$dir/system.sha256"; then
   export ODYSSEY_FIRST_FRAME=1
