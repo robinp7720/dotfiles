@@ -70,12 +70,12 @@ read_from_playerctl() {
     info=$(playerctl --player="$player" metadata --format "{{status}}${metadata_separator}{{artist}}${metadata_separator}{{title}}${metadata_separator}{{mpris:artUrl}}" 2>/dev/null || true)
     IFS="$metadata_separator" read -r status artist title art_url <<< "$info"
 
-    # Skip if no title (nothing meaningful to show)
-    if [[ -z "$title" ]]; then
+    # Stopped players can retain a title and hide a later paused player.
+    if [[ -z "$title" || "$status" == "Stopped" ]]; then
       continue
     fi
 
-    # Keep the first with status Playing; otherwise remember the first paused/stopped with metadata.
+    # Prefer the first playing player over the first paused player.
     if [[ "$status" == "Playing" ]]; then
       chosen_status=$status
       chosen_artist=$artist
