@@ -1,5 +1,6 @@
 """Small bindings to the OpenVINO Python APIs, shared by CLI and benchmarks."""
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -74,6 +75,37 @@ def pipeline(kind):
     return load(kind, "CPU")
 
 
+def transcribe_pcm(transcribe, samples):
+    audio = np.frombuffer(samples, dtype="<i2").astype(np.float32) / 32768
+    return transcribe(audio)
+
+
+def whisper_worker(listener, idle_seconds=90):
+    # The first connection activates the worker while pw-record captures speech.
+    # A cancelled recording closes the socket without sending any samples.
+    transcribe = pipeline("voice")
+    listener.settimeout(idle_seconds)
+    while True:
+        try:
+            client, _ = listener.accept()
+        except TimeoutError:
+            return
+        with client:
+            client.settimeout(40)
+            try:
+                with client.makefile("rb") as stream:
+                    samples = stream.read(16000 * 2 * 29 + 1)
+                if samples and len(samples) % 2 == 0:
+                    text = transcribe_pcm(transcribe, samples)
+                    client.sendall(text.encode() + b"\n")
+                    del text
+            except (OSError, RuntimeError, ValueError):
+                # Disconnects during inference are normal cancellations.
+                pass
+            finally:
+                samples = None
+
+
 def read_audio(path):
     data = subprocess.check_output(["ffmpeg", "-v", "error", "-i", path, "-ac", "1",
                                     "-ar", "16000", "-f", "f32le", "-"])
@@ -117,9 +149,11 @@ def benchmark(seconds):
 
 if __name__ == "__main__":
     match sys.argv[1:]:
+        case ["whisper-worker"]:
+            with socket.socket(fileno=3) as listener:
+                whisper_worker(listener)
         case ["dictate"]:
-            audio = np.frombuffer(sys.stdin.buffer.read(), dtype="<i2").astype(np.float32) / 32768
-            print(pipeline("voice")(audio))
+            print(transcribe_pcm(pipeline("voice"), sys.stdin.buffer.read()))
         case ["transcribe", path]:
             print(pipeline("voice")(read_audio(path)))
         case ["chat", prompt]:

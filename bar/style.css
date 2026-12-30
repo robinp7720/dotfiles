@@ -1853,6 +1853,16 @@ window.osd-window {
   font-feature-settings: "tnum";
 }
 
+.dictation-hint {
+  font-size: 12px;
+  color: @cockpit_muted;
+}
+
+window.dictation.osd-muted .osd-icon,
+window.dictation.osd-muted .osd-title {
+  color: @error;
+}
+
 .osd-bar trough {
   min-height: 6px;
   background: mix(@cockpit_panel, @cockpit_text, 0.09);

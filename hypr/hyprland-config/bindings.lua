@@ -10,6 +10,7 @@ hl.bind("SUPER + TAB", hl.dsp.exec_cmd("Luma --mode windows --toggle"), { descri
 hl.bind("SUPER + SHIFT + SPACE", hl.dsp.exec_cmd("Luma --mode controls --toggle"), { description = "Search desktop controls" })
 hl.bind("SUPER + slash", hl.dsp.exec_cmd("Luma --mode keys --toggle"), { description = "Search keyboard shortcuts" })
 hl.bind("SUPER + D", hl.dsp.exec_cmd("local-ai dictate"), { description = "Toggle offline dictation" })
+hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd("local-ai cancel"), { description = "Discard dictation" })
 hl.bind("SUPER + SHIFT + V", hl.dsp.exec_cmd("Luma --mode clipboard --toggle"), { description = "Search clipboard history" })
 hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), { description = "Switch keyboard layout" })
 hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("vigil control-center toggle --context notifications"), { description = "Toggle notification inbox" })

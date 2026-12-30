@@ -27,6 +27,7 @@ shared_bindings=(
   'SUPER + SHIFT + N|vigil control-center toggle --context notifications|Mod+Shift+N|"vigil" "control-center" "toggle" "--context" "notifications"'
   'SUPER + Print|~/.dotfiles/scripts/screenshot.sh area|Super+Print|"~/.dotfiles/scripts/screenshot.sh" "area"'
   'SUPER + D|local-ai dictate|Mod+D|"local-ai" "dictate"'
+  'SUPER + SHIFT + D|local-ai cancel|Mod+Shift+D|"local-ai" "cancel"'
   'SUPER + SHIFT + V|Luma --mode clipboard --toggle|Mod+Shift+V|"Luma" "--mode" "clipboard" "--toggle"'
 )
 

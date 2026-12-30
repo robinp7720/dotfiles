@@ -1,0 +1,13 @@
+[Unit]
+Description=Whisper dictation worker
+Requires=local-ai-whisper.socket
+After=local-ai-whisper.socket
+
+[Service]
+Type=exec
+Environment=HF_HUB_OFFLINE=1
+ExecStart=%h/.dotfiles/tools/local-ai/.venv/bin/python %h/.dotfiles/tools/local-ai/inference.py whisper-worker
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+LimitCORE=0
