@@ -4,7 +4,6 @@ set -euo pipefail
 
 tpm_source="$DIR/tools/tpm-fido"
 tpm_policy="io.github.psanford.tpm-fido.policy"
-tpm_system=0
 
 build_tpm_fido() {
   if [[ ! -f "$tpm_source/go.mod" ]]; then
@@ -15,16 +14,12 @@ build_tpm_fido() {
   echo "Building tpm-fido"
   go build -C "$tpm_source" -mod=readonly -trimpath -buildvcs=true -o "$tpm_stage/tpm-fido" .
 
-  if [[ "${INSTALL_SYSTEM_CONFIG:-1}" == 1 ]] && command -v sudo >/dev/null; then
-    tpm_system=1
+  if [[ "$install_system" == 1 ]]; then
     cp "$DIR/tpm-fido/"{PKGBUILD,99-tpm-fido-support.rules} \
       "$tpm_source/packaging/$tpm_policy" "$tpm_source/LICENSE" "$tpm_stage/"
-    (
-      cd "$tpm_stage"
-      export PKGDEST="$tpm_stage"
-      makepkg --clean --noconfirm
-      makepkg --packagelist > package-path
-    )
+    makepkg_in_stage "$tpm_stage" --clean
+    tpm_package="$(makepkg_in_stage "$tpm_stage" --packagelist)"
+    [[ -f "$tpm_package" ]] || { echo "Missing tpm-fido-support archive" >&2; return 1; }
   fi
 }
 
@@ -37,7 +32,7 @@ install_tpm_fido_support() {
       ! pacman -Qo "$policy" >/dev/null 2>&1; then
     options+=(--overwrite "${policy#/}")
   fi
-  sudo pacman -U "${options[@]}" "$(<"$tpm_stage/package-path")"
+  sudo pacman -U "${options[@]}" "$tpm_package"
 
   # Arch's sysusers hooks create tss and uhid. Query the account database so
   # repeated setup in the original login session doesn't add the groups again.
@@ -53,7 +48,7 @@ install_tpm_fido() {
   local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   local binary="$tpm_source/tpm-fido"
   local pid reload device
-  if [[ "$tpm_system" == 1 ]]; then
+  if [[ "$install_system" == 1 ]]; then
     install_tpm_fido_support
   fi
   if ! cmp -s "$tpm_source/packaging/$tpm_policy" "/usr/share/polkit-1/actions/$tpm_policy" ||

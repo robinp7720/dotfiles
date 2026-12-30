@@ -37,7 +37,6 @@ require_fixed 'ExecStopPost=%h/.local/bin/tv-mode recover' "systemd/user/tv-mode
 require_fixed 'hl.bind("SUPER + T", hl.dsp.exec_cmd("tv-mode start"), { description = "Start TV mode" })' "hypr/hyprland-config/bindings.lua"
 require_fixed 'namespace = "tv-mode"' "hypr/hyprland-config/base.lua"
 require_fixed 'namespace = "tv-mode-transition" }, no_anim = true, blur = false' "hypr/hyprland-config/base.lua"
-require_fixed 'link_path "$DIR/tools/tv-mode/target/release/tv-mode" "$HOME/.local/bin/tv-mode"' "setup.sh"
 require_fixed 'input_path = '\''~/.config/matugen/templates/tv-mode.css'\''' "matugen/config.toml"
 require_fixed 'DesktopControlOperation::TvModeStart' "tools/launcher/src/sources.rs"
 require_fixed 'ControlRequest::PresentationSet' "tools/bar/src/ui/mod.rs"

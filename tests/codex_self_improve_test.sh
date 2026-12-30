@@ -231,6 +231,7 @@ with tempfile.TemporaryDirectory(prefix='codex-self-improve-tests-') as tmp:
             (f.repo/folder).mkdir()
         shutil.copyfile(root/'tests/script_inventory_test.sh', f.repo/'tests/script_inventory_test.sh')
         (f.repo/'setup.sh').touch()
+        (f.repo/'install_dependencies.sh').touch()
         (f.repo/'matugen/config.toml').touch()
         (f.repo/'assets-old/image.png').touch()
         if case == 'inventory_empty':
@@ -404,5 +405,14 @@ with tempfile.TemporaryDirectory(prefix='codex-self-improve-tests-') as tmp:
     launcher_calls = launcher_log.read_text()
     assert 'import-environment CODEX_SELF_IMPROVE_DISABLED CODEX_SELF_IMPROVE_AUTO_COMMIT' in launcher_calls
     assert '--user start --no-block codex-self-improve.service' in launcher_calls
+    source = launcher_home/'.dotfiles/systemd/user/codex-self-improve.service'
+    source.parent.mkdir(parents=True)
+    source.touch()
+    mask = launcher_home/'.config/systemd/user/codex-self-improve.service'
+    mask.parent.mkdir(parents=True)
+    mask.symlink_to('/dev/null')
+    launcher_log.write_text('')
+    subprocess.run(['bash', str(root/'scripts/start_codex_self_improve_service.sh')], env=env, check=True)
+    assert mask.readlink() == Path('/dev/null') and not launcher_log.read_text()
 print(f'ok - {runs} self-improve runs passed (real Git, fake Codex, isolated repositories)')
 PY

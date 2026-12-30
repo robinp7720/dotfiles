@@ -53,8 +53,12 @@ for path in tracked:
         sourced = re.match(r'\s*(?:source|\.)\s', match.group())
         require(str(resolved), path, executable=not sourced)
 
-for script in re.findall(r'"(scripts/[^":]+\.sh):[^"\n]+"', (root / 'setup.sh').read_text()):
-    require(script, 'setup.sh')
+for entry in ('setup.sh', 'install_dependencies.sh'):
+    for line in (root / entry).read_text().splitlines():
+        if line.strip().startswith('remove_managed_symlink '):
+            continue
+        for script in re.findall(r'"\$DIR/(scripts/[^"]+\.sh)"', line):
+            require(script, entry, executable=not line.strip().startswith('source '))
 for template in re.findall(r"input_path = '~/.config/matugen/([^']+)'", (root / 'matugen/config.toml').read_text()):
     require('matugen/' + template, 'matugen/config.toml')
 

@@ -6,6 +6,7 @@ pkgdesc="Device access and Polkit policy for the TPM-backed FIDO authenticator"
 arch=(any)
 url="https://github.com/robinp7720/tpm-fido"
 license=(MIT)
+options=('!strip' '!debug')
 depends=(systemd polkit tpm2-tss)
 source=(99-tpm-fido-support.rules io.github.psanford.tpm-fido.policy LICENSE)
 sha256sums=('3cd973e43400ee7f87e2e1b2e4e03f60e2eadd80f610428718fd0c25e75cb4c5'

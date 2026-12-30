@@ -9,13 +9,14 @@ fi
 unit_source="$HOME/.dotfiles/systemd/user/codex-self-improve.service"
 unit_target="$HOME/.config/systemd/user/codex-self-improve.service"
 
-if [[ -f "$unit_source" ]]; then
-  mkdir -p "$HOME/.config/systemd/user"
+if [[ "$unit_target" -ef /dev/null ]]; then
+  exit 0
+fi
 
-  if [[ ! -L "$unit_target" || "$(readlink "$unit_target" 2>/dev/null || true)" != "$unit_source" ]]; then
-    ln -sfn "$unit_source" "$unit_target"
-    systemctl --user daemon-reload >/dev/null 2>&1 || true
-  fi
+if [[ -f "$unit_source" && ! -e "$unit_target" && ! -L "$unit_target" ]]; then
+  mkdir -p "$HOME/.config/systemd/user"
+  ln -sT "$unit_source" "$unit_target"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
 fi
 
 vars=(

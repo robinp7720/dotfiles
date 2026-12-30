@@ -45,6 +45,7 @@ elif name == 'cmp':
         os.execv('/usr/bin/cmp', ['cmp', *args])
 elif name == 'makepkg':
     assert Path(os.environ['PKGDEST']) == Path.cwd()
+    assert Path(os.environ['BUILDDIR']) == Path(os.environ['SRCDEST']) == Path.cwd()
     for file in ('PKGBUILD', '99-tpm-fido-support.rules', 'io.github.psanford.tpm-fido.policy', 'LICENSE'):
         assert Path(file).is_file()
     package = Path.cwd() / 'tpm-fido-support-1-1-any.pkg.tar.zst'
@@ -63,7 +64,8 @@ elif name == 'cargo':
     target = Path(args[args.index('--target-dir') + 1])
     assert target == manifest.parent / 'target'
     assert manifest.is_file()
-    assert not (home / '.zshrc').is_symlink()
+    if not os.environ.get('SETUP_TEST_RERUN'):
+        assert not (home / '.zshrc').is_symlink()
     tool = manifest.parent.name
     if os.environ.get('SETUP_TEST_FAIL') == tool:
         sys.exit(17)
@@ -112,6 +114,7 @@ def check(failure='', missing_submodule='', upgrade=False):
         (repo / 'Luma').mkdir()
         (repo / 'Luma/style.css').touch()
         (repo / 'scripts').mkdir()
+        shutil.copy2(root / 'scripts/setup_common.sh', repo / 'scripts')
         shutil.copy2(root / 'scripts/setup_tpm_fido.sh', repo / 'scripts/setup_tpm_fido.sh')
         (repo / 'systemd/user').mkdir(parents=True)
         shutil.copy2(root / 'systemd/user/tpm-fido.service', repo / 'systemd/user')
@@ -121,8 +124,14 @@ def check(failure='', missing_submodule='', upgrade=False):
         shutil.copy2(root / 'scripts/configure_luma_wallpapers.sh', repo / 'scripts/configure_luma_wallpapers.sh')
         shutil.copy2(root / 'scripts/install_hyprland_plugins.sh', repo / 'scripts/install_hyprland_plugins.sh')
         (repo / 'scripts/hyprland_plugin_abi.py').write_text('print("test-abi")\n')
-        (repo / 'scripts/build_greeter_handoff.sh').write_text('#!/bin/sh\nexit 0\n')
+        (repo / 'scripts/build_greeter_handoff.sh').write_text('#!/bin/sh\nexit 42\n')
         (repo / 'scripts/build_greeter_handoff.sh').chmod(0o755)
+        (repo / 'scripts/awww_wallpaper_watcher.sh').write_text('#!/bin/sh\n[ "$1" = --init-theme ]\n')
+        (repo / 'scripts/awww_wallpaper_watcher.sh').chmod(0o755)
+        for directory in ('hypr', 'kitty', 'matugen', 'niri', 'nvim', 'shell-greeter', 'greetd', 'tv-mode', 'bar'):
+            (repo / directory).mkdir()
+        for script in ('preview.sh', 'launch_kitty.sh'):
+            (repo / 'scripts' / script).touch()
         (repo / 'zshrc').touch()
         (home / '.zshrc').write_text('original shell config\n')
         for tool in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hypr-swipe-events', 'hymission'):
@@ -137,11 +146,18 @@ def check(failure='', missing_submodule='', upgrade=False):
             (plugins / 'hymission.so').write_text('previous overview')
             (plugins / 'hymission.so.abi').write_text('previous-abi\n')
         if upgrade:
+            build = repo / 'tools/hymission/build-cmake'
+            build.mkdir()
+            (build / '.setup-abi').write_text('previous-abi\n')
             (home / '.local/bin').mkdir(parents=True)
             (home / '.local/bin/tpm-fido').write_text('previous authenticator')
             override = home / '.config/systemd/user/tpm-fido.service.d/passkeys.conf'
             override.parent.mkdir(parents=True)
             override.write_text('[Service]\nRestartSec=10s\n')
+            (repo / 'systemd/user/vigil.service').touch()
+            (home / '.config/systemd/user/vigil.service').symlink_to('/dev/null')
+            (home / '.config/niri').symlink_to('../unrelated')
+            (home / '.config/Luma').symlink_to(repo / 'Luma')
             state = base / 'data/tpm-fido/credentials.json'
             state.parent.mkdir(parents=True)
             state.write_text('leave this file alone')
@@ -172,6 +188,9 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert result.returncode == 0, result.stderr
             for binary in ('vigil', 'Luma', 'luma-mail-eds', 'kite-mail', 'tv-mode', 'luma-wallpaper-dotfiles', 'hymission-search-input'):
                 assert (home / '.local/bin' / binary).is_file(), binary
+            for name, tool in [('vigil', 'bar'), ('tv-mode', 'tv-mode')]:
+                assert (home / '.local/bin' / name).resolve() == repo / 'tools' / tool / 'target/release' / name
+                assert (home / '.config' / name).resolve() == repo / tool
             for folder, suffix in [('applications', 'desktop'), ('icons/hicolor/scalable/apps', 'svg')]:
                 asset = base / 'data' / folder / f'io.github.robinp7720.Kite.{suffix}'
                 assert asset.is_file() and asset.resolve() == repo / 'tools/kite/data' / asset.name
@@ -192,6 +211,19 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert any(line.startswith('git ') for line in commands) == bool(missing_submodule)
             assert len(list(home.glob('.zshrc.bak.*'))) == 1
             if upgrade:
+                assert any('--clean-first' in line for line in commands)
+                assert any('--fresh' in line for line in commands)
+                # The second run must keep masks, equivalent links and backups intact.
+                subprocess.run(['bash', str(repo / 'setup.sh')], env=dict(env, SETUP_TEST_RERUN='1'),
+                               check=True, capture_output=True)
+                assert (base / 'commands').read_text().count('--clean-first') == 1
+                assert (base / 'commands').read_text().count('--fresh') == 1
+                assert (home / '.config/systemd/user/vigil.service').readlink() == Path('/dev/null')
+                assert (home / '.config/niri').resolve() == repo / 'niri'
+                assert [p.readlink() for p in (home / '.config').glob('niri.bak.*')] == [Path('../unrelated')]
+                assert not (repo / 'Luma/style.css').is_symlink()
+                assert not list((repo / 'Luma').glob('*.bak.*'))
+                assert [p.read_text() for p in home.glob('.zshrc.bak.*')] == ['original shell config\n']
                 # Exercise a standalone update without rebuilding the desktop.
                 shutil.copytree(root / 'tpm-fido', repo / 'tpm-fido')
                 (repo / 'tools/tpm-fido/LICENSE').touch()

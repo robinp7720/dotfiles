@@ -5,7 +5,7 @@ set -euo pipefail
 # These desktop fixtures contain no TPM hardware or authenticator checkout.
 export INSTALL_TPM_FIDO=0
 # Keep desktop entries and icons under the fixture HOME, even with a custom XDG prefix.
-unset XDG_DATA_HOME
+unset XDG_CONFIG_HOME XDG_DATA_HOME
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -86,11 +86,12 @@ make_setup_fixture() {
     "$repo_root/greetd"
 
   cp -r "$ROOT/tools/kite/data" "$repo_root/tools/kite/data"
+  cp "$ROOT/scripts/setup_common.sh" "$repo_root/scripts/"
   cp "$ROOT/scripts/configure_luma_wallpapers.sh" "$repo_root/scripts/configure_luma_wallpapers.sh"
 
   # Desktop link tests stub the native builds exercised by setup_build_test.sh.
   local script
-  for script in build_greeter_handoff.sh install_hyprland_plugins.sh; do
+  for script in build_greeter_handoff.sh install_hyprland_plugins.sh awww_wallpaper_watcher.sh; do
     printf '#!/usr/bin/env bash\nexit 0\n' > "$repo_root/scripts/$script"
     chmod +x "$repo_root/scripts/$script"
   done
@@ -119,7 +120,7 @@ make_setup_fixture() {
   chmod +x "$repo_root/tools/launcher/target/release/luma-mail-eds"
 
   local dir
-  for dir in hypr kitty matugen niri nvim nwg-hello greetd bar tv-mode Luma; do
+  for dir in hypr kitty matugen niri nvim shell-greeter greetd bar tv-mode Luma; do
     mkdir -p "$repo_root/$dir"
   done
   touch "$repo_root/Luma/style.css"
@@ -318,11 +319,6 @@ verify_legacy_cockpit_links_cleanup() {
     || { printf 'legacy managed service link should be removed\n' >&2; exit 1; }
 }
 
-require_fixed 'link_path "$DIR/bar" "$HOME/.config/vigil"' "setup.sh"
-require_fixed 'if [[ -x "$DIR/tools/bar/target/release/vigil" ]]; then' "setup.sh"
-require_fixed 'link_path "$DIR/tools/bar/target/release/vigil" "$HOME/.local/bin/vigil"' "setup.sh"
-require_fixed 'remove_managed_symlink "$HOME/.local/bin/vigil" "$DIR/tools/bar/target/release/vigil"' "setup.sh"
-require_fixed 'remove_managed_symlink "$HOME/.local/bin/cockpit-bar" "$DIR/tools/bar/target/release/cockpit-bar"' "setup.sh"
 require_fixed 'name = "vigil"' "tools/bar/Cargo.toml"
 require_fixed '#[command(name = "vigil")]' "tools/bar/src/main.rs"
 require_fixed '.application_id("me.robindecker.Vigil")' "tools/bar/src/ui/mod.rs"
