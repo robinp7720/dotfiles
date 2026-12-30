@@ -50,5 +50,11 @@ services=(
 )
 # Retries during a compositor restart can exhaust systemd's start limit. The
 # fresh session environment is installed now, so allow a new startup attempt.
-systemctl --user reset-failed "${services[@]}"
+# On first login systemd has no state for unloaded units. Passing those to
+# reset-failed aborts startup, and an empty argument list resets unrelated units.
+loaded="$(systemctl --user list-units --all --plain --no-legend "${services[@]}" | awk '$2 == "loaded" {print $1}')"
+if [[ -n "$loaded" ]]; then
+  mapfile -t loaded_services <<< "$loaded"
+  systemctl --user reset-failed "${loaded_services[@]}"
+fi
 systemctl --user restart "${services[@]}"
