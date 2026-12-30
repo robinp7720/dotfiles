@@ -32,10 +32,14 @@ for file in background.png progress-{0..29}.png odyssey.{plymouth,script} LICENS
   test -s "$theme/$file"
   install -m644 "$theme/$file" "$work/theme/"
 done
+sed -i 's|/usr/share/plymouth/themes/odyssey|/run/plymouth/themes/odyssey|g' "$work/theme/odyssey.plymouth"
+for file in plymouth-start plymouth-switch-root; do
+  install -m644 "$here/trial/$file.conf" "$work/$file.conf"
+done
 for file in greetd.conf park.conf skip.conf odyssey-finish.service odyssey.conf greeter.lua; do
   install -m644 "$here/trial/$file" "$work/files/"
 done
-install -m644 "$backend/system.sha256" "$work/files/"
+install -m644 "$here/trial/observe.py" "$backend/system.sha256" "$work/files/"
 install -m755 "$backend/libaquamarine.so.15" "$here"/trial/{handoff,start,launch}.sh "$here/../target/release/shell-greeter" "$work/files/"
 sed 's|/usr/local/libexec/shell-greeter-compositor|/run/odyssey/start.sh|' /etc/greetd/config.toml > "$work/files/greetd.toml"
 sed 's|^wallpaper = .*|wallpaper = "/run/odyssey/background.png"|' /etc/shell-greeter/config.toml > "$work/files/greeter.toml"
@@ -47,11 +51,14 @@ chmod 644 "$work/files/"{*.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
 grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
-sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular first frame trial)"/' /etc/os-release > "$work/os-release"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular runtime theme trial)"/' /etc/os-release > "$work/os-release"
 cat > "$work/hooks/angular_handoff" <<'HOOK'
 build() {
   local src
   add_binary /usr/lib/plymouth/script.so
+  for src in plymouth-start plymouth-switch-root; do
+    add_file "$ANGULAR_STAGE/$src.conf" "/etc/systemd/system/$src.service.d/90-odyssey.conf" 644
+  done
   # The host and the normal initramfs retain the user's chosen distribution theme.
   sed -i 's/^Theme=.*/Theme=odyssey/' "$BUILDROOT/etc/plymouth/plymouthd.conf"
   for src in "$ANGULAR_STAGE"/theme/*; do
@@ -83,6 +90,20 @@ test -L "$root/usr/lib/systemd/system/sysinit.target.wants/systemd-tpm2-setup-ea
 grep -Fxq 'Theme=odyssey' "$root/etc/plymouth/plymouthd.conf"
 diff -qr "$work/theme" "$root/usr/share/plymouth/themes/odyssey"
 diff -qr "$work/files" "$root/usr/lib/odyssey"
+test -x "$root/usr/bin/busybox"
+for unit in plymouth-start plymouth-switch-root; do
+  cmp "$work/$unit.conf" "$root/etc/systemd/system/$unit.service.d/90-odyssey.conf"
+done
+# Exercise the exact copy commands in the extracted initrd before loading the theme.
+(
+  cd "$root"
+  usr/bin/busybox mkdir -p run/plymouth/themes
+  usr/bin/busybox cp -R usr/share/plymouth/themes/odyssey run/plymouth/themes/
+  diff -qr "$work/theme" run/plymouth/themes/odyssey
+  grep -Fxq 'ImageDir=/run/plymouth/themes/odyssey' run/plymouth/themes/odyssey/odyssey.plymouth
+  grep -Fxq 'ScriptFile=/run/plymouth/themes/odyssey/odyssey.script' run/plymouth/themes/odyssey/odyssey.plymouth
+)
+systemd-analyze verify --root="$root" --man=no plymouth-start.service plymouth-switch-root.service initrd-switch-root.target
 # Simulate the initrd -> /run transfer and verify the actual unit graph.
 if [[ $EUID != 0 ]]; then
   sed -i 's/ 0 0 - / - - - /' "$root/usr/lib/tmpfiles.d/odyssey.conf"
@@ -116,7 +137,7 @@ mountpoint -q /boot
 cmp "$kernel" /boot/vmlinuz-linux
 grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
 sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
-id=arch-odyssey-frame.efi
+id=arch-odyssey-runtime.efi
 image=/boot/EFI/Linux/$id
 verify_default() {
   bootctl list --no-pager > "$work/entries" || return 1

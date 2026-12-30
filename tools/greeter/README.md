@@ -183,6 +183,12 @@ c++ -std=c++23 -O2 tests/greeter_first_frame.cpp $(pkg-config --cflags --libs gb
 "$theme/verify" "$theme/background.png"
 ```
 
+Before Plymouth starts, the initrd copies the trial theme to
+`/run/plymouth/themes/odyssey`. The descriptor, script and frames stay
+accessible when Plymouth changes root before the Intel renderer is ready.
+The trial orders Plymouth's root change after udev cleanup and keeps a
+root-only debug log in `/run/odyssey-plymouth.log` until reboot.
+
 During the trial the initrd copies temporary files into `/run`. Private bind
 mounts give greetd and its children the trial greeter and a matching Hyprland
 background. Plymouth releases the seat before greetd starts. If deactivation
@@ -191,6 +197,11 @@ seven seconds for the login panel marker before asking Plymouth to quit.
 This wait runs independently of login. The greeter logs its first frame request
 and presentation time when GTK supplies feedback. Exercise the marker in the
 isolated compositor with `GREETER_TEST_FRAME_MARKER=1 python3 tests/greeter_wayland_smoke.py`.
+
+The finish service uses Python to watch for the greeter UI process to exit
+for up to five minutes. It then samples tty1's text/graphics mode, display
+activity and framebuffer owner names for four seconds. It never reads screen
+pixels or keyboard input. This runs independently of the login session.
 
 After boot, compare the splash and greeter display modes and check both
 transitions visually. Use the monotonic journal to measure the delay.
@@ -204,7 +215,7 @@ journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
 To cancel a pending trial, use `sudo bootctl set-oneshot ''`. Hold Space at
 startup to select the regular Arch Linux or recovery entry. The boot after the
 trial uses the persistent default. Once back on the normal image, remove only
-`/boot/EFI/Linux/arch-odyssey-frame.efi` to retire the trial before rebuilding.
+`/boot/EFI/Linux/arch-odyssey-runtime.efi` to retire the trial before rebuilding.
 
 ## Deployment and rollback
 
