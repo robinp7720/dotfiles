@@ -11,6 +11,7 @@ THEME_WALLPAPER_OVERRIDE="${AWWW_THEME_WALLPAPER:-}"
 RUN_MATUGEN=true
 GREETER_ONLY=false
 THEME_ONLY=false
+INIT_THEME=false
 WATCH=true
 MATUGEN_PREFER="${AWWW_MATUGEN_PREFER:-saturation}"
 WAYLAND_DISPLAY_NAME="${WAYLAND_DISPLAY:-wayland-0}"
@@ -22,6 +23,7 @@ Usage: awww_wallpaper_watcher.sh [--once] [--watch] [--config path]
                                  [--wallpaper path] [--theme path] [--no-theme]
 
   --theme-only           Regenerate colors and greeter assets without applying wallpapers.
+  --init-theme           Create only missing desktop palettes, without running hooks.
   --greeter-only         Publish only login assets, without changing the desktop.
 
 Defaults:
@@ -34,6 +36,10 @@ USAGE
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --theme-only)
+      THEME_ONLY=true
+      ;;
+    --init-theme)
+      INIT_THEME=true
       THEME_ONLY=true
       ;;
     --greeter-only)
@@ -95,7 +101,7 @@ fi
 
 expand_path() {
   case "$1" in
-    "~"|"~/"*)
+    \~|\~/*)
       printf '%s' "$HOME${1:1}"
       ;;
     *)
@@ -162,8 +168,7 @@ resolve_wallpapers() {
 }
 
 wait_for_daemon() {
-  local i
-  for i in {1..20}; do
+  for _ in {1..20}; do
     if awww query >/dev/null 2>&1; then
       return 0
     fi
@@ -329,7 +334,7 @@ watch_hypr() {
   if [ "${#event_reader[@]}" -gt 0 ]; then
     "${event_reader[@]}" 2>/dev/null | while IFS= read -r line; do
       case "$line" in
-        monitoradded*|monitorremoved*|monitoraddedv2*|monitorremovedv2*)
+        monitoradded*|monitorremoved*)
           current_outputs="$(get_hypr_outputs_sorted || true)"
           if [ "$current_outputs" != "$known_outputs" ]; then
             apply_wallpaper
@@ -353,6 +358,37 @@ watch_hypr() {
 
 load_config
 resolve_wallpapers
+
+if "$INIT_THEME"; then
+  # A fresh checkout has no generated colors. The user may be installing
+  # from a TTY, without a compositor or write access to /var/cache.
+  staging="$(mktemp -d)"
+  trap 'rm -rf -- "$staging"' EXIT
+  python3 - "$SCRIPT_DIR/../matugen/config.toml" "$staging" <<'PYCONFIG'
+from pathlib import Path
+import json, sys, tomllib
+source, destination = map(Path, sys.argv[1:])
+config = tomllib.loads(source.read_text())
+lines = ['[config]']
+for name, template in config['templates'].items():
+    output = template['output_path']
+    if not output.startswith('~/.config/'):
+        continue
+    target = Path(output).expanduser()
+    if target.exists() or target.is_symlink():
+        continue
+    lines.extend([f'[templates.{name}]', 'input_path = ' + json.dumps(template['input_path']),
+                  'output_path = ' + json.dumps(output)])
+if len(lines) > 1:
+    (destination / 'matugen.toml').write_text('\n'.join(lines) + '\n')
+PYCONFIG
+  [[ -f "$staging/matugen.toml" ]] || exit 0
+  if [[ ! -f "$THEME_WALLPAPER" ]]; then
+    THEME_WALLPAPER="${DEFAULT_WALLPAPER:-$SCRIPT_DIR/../wallpapers/wallhaven-d85ewm.png}"
+  fi
+  matugen image "$THEME_WALLPAPER" --prefer "$MATUGEN_PREFER" -c "$staging/matugen.toml"
+  exit 0
+fi
 
 if "$THEME_ONLY"; then
   command -v matugen >/dev/null || { printf 'Matugen is unavailable.\n' >&2; exit 1; }

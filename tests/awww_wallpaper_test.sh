@@ -68,4 +68,38 @@ HOME="$TEMP_ROOT" \
 grep -Fq -- "image $TEMP_ROOT/wallpaper.png --prefer saturation" "$TEMP_ROOT/matugen.log" \
   || { printf 'watcher did not make Matugen source selection deterministic\n' >&2; exit 1; }
 
+# First login needs the lock palette even if setup ran from a TTY. Inspect the
+# actual Matugen request without invoking reload hooks or accessing /var/cache.
+mkdir -p "$TEMP_ROOT/.config/Luma" "$TEMP_ROOT/.dotfiles"
+ln -s "$ROOT/wallpapers" "$TEMP_ROOT/.dotfiles/wallpapers"
+touch "$TEMP_ROOT/.config/Luma/theme.css"
+cat >"$TEMP_ROOT/bin/matugen" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == image && "$2" == "$HOME/.dotfiles/wallpapers/"* && -f "$2" ]]
+cp -- "${!#}" "$HOME/initial.toml"
+EOF
+initial_theme() {
+  HOME="$TEMP_ROOT" PATH="$TEMP_ROOT/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$TEMP_ROOT/runtime" \
+    AWWW_WALLPAPER_CONFIG="$ROOT/scripts/awww_wallpapers.conf" AWWW_THEME_WALLPAPER="$TEMP_ROOT/gone.png" \
+    "$ROOT/scripts/awww_wallpaper_watcher.sh" --init-theme
+}
+initial_theme
+python3 - "$TEMP_ROOT" <<'PY'
+from pathlib import Path
+import sys, tomllib
+home = Path(sys.argv[1])
+templates = tomllib.loads((home / 'initial.toml').read_text())['templates']
+assert 'hyprlock' in templates and 'luma' not in templates
+for template in templates.values():
+    assert set(template) == {'input_path', 'output_path'}
+    assert template['output_path'].startswith('~/.config/')
+    target = home / template['output_path'][2:]
+    target.parent.mkdir(exist_ok=True)
+    target.touch()
+PY
+rm "$TEMP_ROOT/initial.toml"
+initial_theme
+[[ ! -e "$TEMP_ROOT/initial.toml" ]]
+
 printf 'ok - awww wallpaper watcher contract passed\n'

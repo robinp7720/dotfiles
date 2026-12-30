@@ -58,13 +58,13 @@ elif name == 'niri':
     assert not any(c[0] == 'matugen' for c in calls)
     assert any(c[0] == 'awww' and c[-1] == str(image) for c in calls)
     assert any(c == ['systemctl', '--user', 'restart', 'awww-wallpaper.service'] for c in calls)
-    other = base / 'other.png'; other.touch()
+    other = home / 'other.png'; other.touch()
     before = config.read_text()
     failed = call('apply', theme=True, path=str(other), failure='matugen')
     assert failed.returncode != 0 and config.read_text() == before
     (base / 'calls').write_text('')
     result = call('apply', theme=True, path=str(other)); assert result.returncode == 0, result.stderr
-    assert f'theme={other}' in config.read_text()
+    assert 'theme=~/other.png' in config.read_text()
     calls = [json.loads(line) for line in (base / 'calls').read_text().splitlines()]
     assert any(c[0] == 'matugen' for c in calls)
     assert not any(c[0] in ('awww', 'systemctl') for c in calls)

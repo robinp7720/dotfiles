@@ -25,6 +25,15 @@ fn expand(path: &str) -> PathBuf {
         .map(|rest| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest))
         .unwrap_or_else(|| path.into())
 }
+fn portable(path: &Path) -> String {
+    std::env::var_os("HOME")
+        .and_then(|home| {
+            path.strip_prefix(home)
+                .ok()
+                .map(|rest| format!("~/{}", rest.display()))
+        })
+        .unwrap_or_else(|| path.display().to_string())
+}
 fn config_path() -> PathBuf {
     std::env::var_os("AWWW_WALLPAPER_CONFIG")
         .filter(|v| !v.is_empty())
@@ -178,7 +187,7 @@ fn execute(request: &Value, theme: bool) -> Result<Value> {
             ],
         )?;
         if operation == "apply" {
-            save(&path, &update(&text, "theme", image.to_str().unwrap()))?;
+            save(&path, &update(&text, "theme", &portable(&image)))?;
         }
     } else if operation == "apply" {
         let image = image(request)?;
@@ -201,15 +210,7 @@ fn execute(request: &Value, theme: bool) -> Result<Value> {
                 image.to_str().unwrap(),
             ],
         )?;
-        let portable = std::env::var_os("HOME")
-            .and_then(|home| {
-                image
-                    .strip_prefix(home)
-                    .ok()
-                    .map(|rest| format!("~/{}", rest.display()))
-            })
-            .unwrap_or_else(|| image.display().to_string());
-        save(&path, &update(&text, output, &portable))?;
+        save(&path, &update(&text, output, &portable(&image)))?;
         run(
             "systemctl",
             &["--user", "restart", "awww-wallpaper.service"],
