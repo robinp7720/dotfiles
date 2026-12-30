@@ -1,0 +1,63 @@
+pkgname=omnibook-audio-dkms
+pkgver=7.3.11
+pkgrel=1
+pkgdesc="HP OmniBook Ultra 14 (8EB4) SoundWire fixes and speaker profile for Linux 7.3"
+arch=(x86_64)
+url="https://github.com/thesofproject/linux/issues/5732"
+license=(GPL-2.0-only BSD-3-Clause)
+depends=(dkms alsa-ucm-conf linux-firmware-ti sof-firmware)
+optdepends=('linux-headers: build for the stock Arch kernel')
+options=('!strip' '!debug')
+_sof=https://github.com/thesofproject/linux/commit
+_linux=https://github.com/torvalds/linux/commit
+_alsa=https://raw.githubusercontent.com/alsa-project/alsa-ucm-conf/f7e6eb59e87032d56baf29d297284bb141c8b0ca
+source=(
+  "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$pkgver.tar.xz"
+  "$_sof/5f311fab74081c1fbb4e310a07f329c3059ecde2.patch" # SOF #6056
+  "$_sof/1fd16e02c3a5b62bd45b941e69f049c81e83c304.patch" # SOF #6057
+  "$_linux/f42fbd560cd834c7d10118743683def979c68739.patch"
+  "$_linux/3e56757584d631fb954332f55698bbb55ee93dc9.patch"
+  "$_alsa/ucm2/sof-soundwire/tas2783.conf"
+  "$_alsa/ucm2/codecs/tas2783/init.conf"
+  "$_alsa/LICENSE"
+  Kbuild dkms.conf 8eb4.conf
+)
+noextract=("linux-$pkgver.tar.xz")
+
+prepare() {
+  bsdtar -xf "linux-$pkgver.tar.xz" "linux-$pkgver"/{drivers/soundwire,sound/soc/sdca,include/sound/sdca.h,sound/soc/codecs/tas2783-sdw.c,sound/soc/codecs/tas2783.h}
+  cd "linux-$pkgver"
+  patch -Np1 -F0 < "../${source[1]##*/}"
+  # The trailing context in sdca.h has an extra ACPI guard in 7.3.
+  patch -Np1 -F1 < "../${source[2]##*/}"
+  patch -Np1 -F0 < "../${source[3]##*/}"
+  patch -Np1 -F0 < "../${source[4]##*/}"
+}
+
+package() {
+  local dest="$pkgdir/usr/src/omnibook-audio-$pkgver"
+  local ucm="$pkgdir/usr/share/alsa/ucm2"
+  local card=HP-HPOmniBookUltraLaptop14_kd0xxx-Type1ProductConfigId-8EB4
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 8eb4.conf "$ucm/conf.d/sof-soundwire/$card.conf"
+  install -Dm644 tas2783.conf "$ucm/sof-soundwire/hp-8eb4.conf"
+  install -Dm644 init.conf "$ucm/codecs/hp-8eb4/init.conf"
+  install -Dm644 -t "$dest" Kbuild dkms.conf
+  sed -i "s/@VERSION@/$pkgver/" "$dest/dkms.conf"
+  cd "linux-$pkgver"
+  install -m644 -t "$dest" include/sound/sdca.h \
+    drivers/soundwire/{intel*.c,intel*.h,dmi-quirks.c,bus.h,cadence_master.h,irq.h} \
+    sound/soc/sdca/{sdca_*.c,sdca_function_device.h} \
+    sound/soc/codecs/{tas2783-sdw.c,tas2783.h}
+}
+sha256sums=('8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e'
+            '1b7f46711926e2ec8545685617ce22e457f8bca2879a02831a40ffbc2038c1ba'
+            '7370424550f9247dcc4a8bd85a0445b7aaefced6c723f2b46d755f2368585766'
+            '9a043c789e64d7e684e7e2ea01bef7419b7ef069c77a3d3a8fe526e29ce70d7c'
+            'd5cddc9cfbfa7221a675c510558f077529d919c84e31bf5040140e928a4c12aa'
+            '9f41dc493ced0cc56b69ca87d1b6fb1180ef70506a589cccec7aab6b728842f7'
+            'bee819131a2ae6a356005dcba80802dc8ba344e2bde6c78fa47cb21eb42eb466'
+            'ebffd84f252e01bbd9887645b7dace140fd28f7d87f5e6e73fd6f539c7dd4733'
+            '476a81563ebf2139b3a6d31a0ea873e8edc0fe8dcf8c710611f5211f79e4b246'
+            '7ac7edd8623c1365385ac09a4efe43c872a51d94f6d761fd4b227fb86c6e548e'
+            '31241c831f94bcca9e1ab6500e4465e870fc3f17d440ba9c791cd681a6736e90')

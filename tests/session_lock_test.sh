@@ -65,6 +65,11 @@ else
 fi
 EOF
 
+  cat > "$bin_dir/local-ai" <<'EOF'
+#!/usr/bin/env bash
+printf 'local-ai %s\n' "$*" >> "${TEST_LOG:?}"
+EOF
+
   cat > "$bin_dir/noop" <<'EOF'
 #!/usr/bin/env bash
 exit 0
@@ -141,6 +146,7 @@ test_shared_lock_launcher() {
   ALBUM_ART_UPDATE_BIN="$bin_dir/noop" \
     "$ROOT_DIR/scripts/session_lock.sh"
 
+  assert_contains "$log" 'local-ai cancel'
   assert_contains "$log" 'vigil control-center close'
   assert_contains "$log" "hyprlock --config $runtime_config --immediate-render --no-fade-in"
 

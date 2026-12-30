@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Use the patched enum without modifying the distro's kernel headers.
+ccflags-y += -include $(src)/sdca.h
+obj-m := soundwire-intel.o snd-soc-sdca.o snd-soc-tas2783-sdw.o
+soundwire-intel-y := intel.o intel_ace2x.o intel_ace2x_debugfs.o intel_auxdevice.o \
+                     intel_init.o dmi-quirks.o intel_bus_common.o
+snd-soc-sdca-y := sdca_functions.o sdca_device.o sdca_function_device.o \
+                  sdca_regmap.o sdca_asoc.o sdca_ump.o
+snd-soc-sdca-$(CONFIG_SND_SOC_SDCA_HID) += sdca_hid.o
+snd-soc-sdca-$(CONFIG_SND_SOC_SDCA_IRQ) += sdca_interrupts.o sdca_jack.o
+snd-soc-sdca-$(CONFIG_SND_SOC_SDCA_FDL) += sdca_fdl.o
+snd-soc-tas2783-sdw-y := tas2783-sdw.o

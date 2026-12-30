@@ -18,12 +18,18 @@ case "${1:-}" in
     ;;
 esac
 
+# LocalSearch checks the login class in the user manager at activation.
+if [[ -z "${XDG_SESSION_CLASS:-}" && -n "${XDG_SESSION_ID:-}" ]]; then
+  XDG_SESSION_CLASS="$(loginctl show-session "$XDG_SESSION_ID" -p Class --value 2>/dev/null || true)"
+  export XDG_SESSION_CLASS
+fi
+
 # Keep D-Bus activation's full environment, but explicitly import session values
 # into systemd. Empty compositor variables also clear the previous session.
 dbus-update-activation-environment --all
 vars=(
   WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE NIRI_SOCKET
-  XDG_RUNTIME_DIR XDG_SESSION_DESKTOP XDG_SESSION_TYPE DBUS_SESSION_BUS_ADDRESS
+  XDG_RUNTIME_DIR XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_SESSION_TYPE DBUS_SESSION_BUS_ADDRESS
   DISPLAY SSH_AUTH_SOCK BROWSER
 )
 imported=()
@@ -50,5 +56,11 @@ services=(
 )
 # Retries during a compositor restart can exhaust systemd's start limit. The
 # fresh session environment is installed now, so allow a new startup attempt.
-systemctl --user reset-failed "${services[@]}"
+# On first login systemd has no state for unloaded units. Passing those to
+# reset-failed aborts startup, and an empty argument list resets unrelated units.
+loaded="$(systemctl --user list-units --all --plain --no-legend "${services[@]}" | awk '$2 == "loaded" {print $1}')"
+if [[ -n "$loaded" ]]; then
+  mapfile -t loaded_services <<< "$loaded"
+  systemctl --user reset-failed "${loaded_services[@]}"
+fi
 systemctl --user restart "${services[@]}"

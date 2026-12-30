@@ -51,7 +51,12 @@ if action == 'dbus':
 elif action == 'import-environment':
     assert state.get('dbus'), 'systemd imported before D-Bus finished'
     state['environment'] = {key: os.environ[key] for key in args}
+elif action == 'list-units':
+    assert args[:3] == ['--all', '--plain', '--no-legend']
+    for unit in args[3:3 + state['loaded']]:
+        print(unit, 'loaded failed failed')
 elif action == 'reset-failed':
+    assert args and len(args) == state['loaded']
     assert state.get('environment'), 'reset before session import'
     state['rate_limited'] = False
     state['reset_units'] = args
@@ -59,7 +64,7 @@ elif action == 'transition':
     assert state.get('environment'), 'curtain before session import'
 elif action == 'restart':
     assert not state['rate_limited'], 'service still start-limit-hit'
-    assert set(args) == set(state['reset_units']), 'unreset service restarted'
+    assert set(state.get('reset_units', [])) == set(args[:state['loaded']])
     state['started_units'] = args
 else:
     raise AssertionError(action)
@@ -84,13 +89,14 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         executable.write_text(mock)
         executable.chmod(0o755)
 
-    def run(compositor, fail='', missing=''):
+    def run(compositor, fail='', missing='', loaded=len(services)):
         state_path = temp / 'state.json'
-        state_path.write_text(json.dumps({'calls': [], 'rate_limited': True}))
+        state_path.write_text(json.dumps({'calls': [], 'rate_limited': bool(loaded), 'loaded': loaded}))
         env = dict(os.environ)
         env.pop('DISPLAY', None)  # Optional, absent in some Wayland sessions.
         env.update(
             PATH=f'{bin_dir}:{env["PATH"]}',
+            XDG_SESSION_CLASS='user',
             STARTUP_TEST_STATE=str(state_path), STARTUP_TEST_FAIL=fail,
             WAYLAND_DISPLAY='wayland-new', XDG_CURRENT_DESKTOP=compositor, BROWSER='firefox',
             HYPRLAND_INSTANCE_SIGNATURE='hyprland-new', NIRI_SOCKET='/run/niri-new',
@@ -110,10 +116,14 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         expected = ['dbus', 'import-environment']
         if compositor == 'hyprland':
             expected += ['transition']
-        assert state['calls'] == expected + ['reset-failed', 'restart'], state
+        expected += ['list-units']
+        if loaded:
+            expected += ['reset-failed']
+        assert state['calls'] == expected + ['restart'], state
         assert set(state['started_units']) == services, state
         imported = state['environment']
         assert imported['BROWSER'] == 'firefox', imported
+        assert imported['XDG_SESSION_CLASS'] == 'user', imported
         assert imported['WAYLAND_DISPLAY'] == 'wayland-new', imported
         assert 'DISPLAY' not in imported, imported
         if compositor == 'hyprland':
@@ -128,8 +138,10 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         ('hyprland', 'HYPRLAND_INSTANCE_SIGNATURE'), ('niri', 'NIRI_SOCKET'),
     ):
         run(compositor)
+        run(compositor, loaded=0)
+        run(compositor, loaded=2)
         run(compositor, fail='transition')  # Cosmetic failure must not prevent login.
-        for fail in ('dbus', 'import-environment', 'reset-failed'):
+        for fail in ('dbus', 'import-environment', 'list-units', 'reset-failed'):
             run(compositor, fail=fail)
         for missing in ('WAYLAND_DISPLAY', socket):
             assert run(compositor, missing=missing)['calls'] == []

@@ -17,6 +17,7 @@ locker_running() {
 }
 
 close_transient_surfaces() {
+  local-ai cancel >/dev/null 2>&1 || true
   if [[ -n "$VIGIL_BIN" ]]; then
     "$VIGIL_BIN" control-center close >/dev/null 2>&1 || true
   fi

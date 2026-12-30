@@ -1853,6 +1853,16 @@ window.osd-window {
   font-feature-settings: "tnum";
 }
 
+.dictation-hint {
+  font-size: 12px;
+  color: @cockpit_muted;
+}
+
+window.dictation.osd-muted .osd-icon,
+window.dictation.osd-muted .osd-title {
+  color: @error;
+}
+
 .osd-bar trough {
   min-height: 6px;
   background: mix(@cockpit_panel, @cockpit_text, 0.09);
@@ -2536,4 +2546,22 @@ window.control-center-window .detail-hero-icon,
 window.control-center-window .time-hero-icon {
   color: @primary;
   background: transparent;
+}
+
+window.control-center-window .power-page .detail-hero {
+  min-height: 0;
+  padding: 12px;
+}
+window.control-center-window .battery-plot {
+  color: @primary;
+}
+window.control-center-window .battery-axis,
+window.control-center-window .battery-summary {
+  color: @cockpit_muted;
+  font-family: "0xProto", monospace;
+  font-size: 10px;
+}
+window.control-center-window .battery-summary {
+  color: @cockpit_text;
+  font-size: 12px;
 }

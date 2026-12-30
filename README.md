@@ -31,12 +31,15 @@ The optional `hyprshade` timer uses the tracked `hypr/hyprshade.toml`. Install H
 ## Installation
 
 ```bash
-git clone --recurse-submodules https://github.com/robinp7720/dotfiles.git ~/.dotfiles
+git clone https://github.com/robinp7720/dotfiles.git ~/.dotfiles
 cd ~/.dotfiles
+./install_dependencies.sh
 ./setup.sh
 ```
 
-`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, Kite Mail, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the Hymission overview and swipe-event plugins for the installed Hyprland version. Install the build dependencies listed above and the plugin development dependencies below before running setup. A build failure stops setup before it changes installed configuration or services.
+On an up-to-date Arch Linux system, run both scripts as your regular user. `install_dependencies.sh` uses `sudo pacman -S --needed` for the Hyprland session and all builds in setup. It keeps an existing Rust toolchain. Run `./install_dependencies.sh --check` to list missing packages without making changes. Niri, X11 sessions, and optional integrations are separate. On a laptop, export `HYPRLAND_PROFILE=laptop` before starting Hyprland.
+
+`setup.sh` initializes missing tool submodules and builds Vigil, Luma, `luma-mail-eds`, Kite Mail, TV mode, and the shell greeter in release mode using their lockfiles. It also builds and installs the Hymission overview and swipe-event plugins for the installed Hyprland version. A build failure stops setup before it changes installed configuration or services.
 
 After building, setup links supported configuration under `~/.config`, exposes binaries under `~/.local/bin`, installs user units, reloads the user daemon, and installs the root-owned greeter executable and greetd configuration when `sudo` is available. Greeter system backups live under `/var/backups/shell-greeter`; installation does not restart an active login session. Existing non-symlink paths are moved to timestamped backups. Links managed by older versions for removed desktop stacks are cleaned up without touching foreign paths.
 

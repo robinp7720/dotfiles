@@ -1,6 +1,13 @@
 local _, module_path = ...
 local dir = (module_path or debug.getinfo(1, "S").source:sub(2)):match("(.*/)")
 
+-- A login shell may not have added the tools installed by setup.sh.
+local local_bin = assert(os.getenv("HOME")) .. "/.local/bin"
+local path = os.getenv("PATH") or "/usr/local/bin:/usr/bin"
+if not (":" .. path .. ":"):find(":" .. local_bin .. ":", 1, true) then
+    hl.env("PATH", local_bin .. ":" .. path)
+end
+
 hl.env("BROWSER", "firefox")
 hl.env("SSH_AUTH_SOCK", assert(os.getenv("XDG_RUNTIME_DIR"), "XDG_RUNTIME_DIR is required") .. "/gcr/ssh")
 

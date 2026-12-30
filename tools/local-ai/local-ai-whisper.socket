@@ -1,0 +1,10 @@
+[Unit]
+Description=Local dictation socket
+
+[Socket]
+ListenStream=%t/local-ai-whisper.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
