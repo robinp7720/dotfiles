@@ -1,13 +1,28 @@
 #!/usr/bin/env bash
-# Power monitors on or off through the active Wayland compositor.
+# Manage display power and idle brightness for the active session.
 
 set -euo pipefail
 
+idle_brightness() {
+  # Wluma handles its own idle reduction. External changes can train it.
+  if command -v wluma >/dev/null && wluma status --json 2>/dev/null |
+      jq -e '.idle.enabled and any(.outputs[]; .type == "backlight")' >/dev/null; then
+    return 0
+  fi
+  command -v brightnessctl >/dev/null || return 0
+  if [[ "$1" == dim ]]; then
+    brightnessctl --class=backlight -s set 10
+  else
+    brightnessctl --class=backlight -r >/dev/null 2>&1 || true
+  fi
+}
+
 action="${1:-}"
 case "$action" in
+  dim|restore) idle_brightness "$action"; exit 0 ;;
   on|off) ;;
   *)
-    printf 'Usage: %s {on|off}\n' "$0" >&2
+    printf 'Usage: %s {on|off|dim|restore}\n' "$0" >&2
     exit 2
     ;;
 esac
@@ -25,6 +40,6 @@ else
   exit 1
 fi
 
-if [[ "$action" == "on" ]] && command -v brightnessctl >/dev/null 2>&1; then
-  brightnessctl -r >/dev/null 2>&1 || true
+if [[ "$action" == "on" ]]; then
+  idle_brightness restore
 fi

@@ -85,6 +85,12 @@ EOF
 printf 'brightnessctl %s\n' "$*" >> "${TEST_LOG:?}"
 EOF
 
+  cat > "$bin_dir/wluma" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == "status --json" && -n "${TEST_WLUMA:-}" ]] || exit 1
+printf '{"idle":{"enabled":%s},"outputs":[{"type":"backlight"}]}\n' "$TEST_WLUMA"
+EOF
+
   chmod +x "$bin_dir"/*
 }
 
@@ -193,6 +199,22 @@ test_compositor_dpms_and_context() {
   PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_COMPOSITOR=niri \
     "$ROOT_DIR/scripts/session_display.sh" on
   assert_contains "$log" 'msg action power-on-monitors'
+  assert_contains "$log" 'brightnessctl --class=backlight -r'
+
+  PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_WLUMA=false \
+    "$ROOT_DIR/scripts/session_display.sh" dim
+  assert_contains "$log" 'brightnessctl --class=backlight -s set 10'
+
+  : > "$log"
+  local action
+  for action in dim restore on; do
+    PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_WLUMA=true \
+      "$ROOT_DIR/scripts/session_display.sh" "$action"
+  done
+  assert_contains "$log" 'dispatch hl.dsp.dpms({ action = "on" })'
+  if grep -Fq brightnessctl "$log"; then
+    fail 'idle and wake actions must leave brightness to Wluma'
+  fi
 
   summary="$(VIGIL_BIN="$bin_dir/vigil" "$ROOT_DIR/scripts/lockscreen_context.sh" summary)"
   timer="$(VIGIL_BIN="$bin_dir/vigil" "$ROOT_DIR/scripts/lockscreen_context.sh" timer)"
