@@ -38,9 +38,9 @@ if [[ -n "$HYPRLOCK_BIN" ]]; then
     RUNTIME_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprlock.conf"
   fi
 
+  # Let Hyprlock capture the desktop before the lock surface replaces it.
   if "$HYPRLOCK_BIN" \
     --config "$RUNTIME_CONFIG" \
-    --immediate-render \
     --no-fade-in \
     "$@"; then
     exit 0

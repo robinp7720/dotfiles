@@ -154,7 +154,8 @@ test_shared_lock_launcher() {
 
   assert_contains "$log" 'local-ai cancel'
   assert_contains "$log" 'vigil control-center close'
-  assert_contains "$log" "hyprlock --config $runtime_config --immediate-render --no-fade-in"
+  grep -Fxq "hyprlock --config $runtime_config --no-fade-in" "$log" ||
+    fail "expected Hyprlock to wait for the screenshot and skip the fade-in"
 
   : > "$log"
   PATH="$bin_dir:/usr/bin:/bin" \
