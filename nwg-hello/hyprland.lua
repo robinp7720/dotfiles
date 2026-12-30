@@ -1,4 +1,4 @@
--- setup.sh installs this config and its dependencies together in /etc/nwg-hello.
+-- Legacy fallback for /etc/nwg-hello. The current installer uses /etc/shell-greeter.
 require("./base.lua")
 hl.env("AQ_DRM_DEVICES", "/dev/dri/card2:/dev/dri/card1")
 require("./monitors.lua")
