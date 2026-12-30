@@ -154,7 +154,8 @@ before login is linked into a user's home. Setup copies the desktop owner's
 0xProto font into `/usr/local/share/fonts/shell-greeter` so a user-only font
 installation also works before login; Cantarell is supplied by the system. GTK4, GTK4 Layer Shell, greetd,
 Hyprland/start-hyprland, the two interface fonts, and Python/GObject/GdkPixbuf for
-asset publication are required. X11 additionally needs startx and Xorg.
+asset publication are required. Install `gnome-keyring` for its PAM module.
+X11 additionally needs startx and Xorg.
 
 Building the private backend also requires Git, CMake, Ninja, a C++23 compiler,
 pkg-config and Aquamarine's development dependencies. The build script runs the
@@ -175,6 +176,12 @@ pair, including one previous generation. `--greeter-only` generates only this
 palette and wallpaper; it does not reload the desktop. The pre-login process
 resolves both asset paths to the same generation at startup.
 
+The installer adds optional `pam_gnome_keyring.so` authentication and session
+hooks to the existing Arch `/etc/pam.d/greetd` stack. PAM uses the password
+from normal authentication to unlock the Login keyring when the session
+opens. This applies to the next password login. It does not change screen
+unlock or password changes. A keyring failure does not block login.
+
 Installation backs up prior system files under `/var/backups/shell-greeter` and
 switches greetd's configuration last. It does **not** restart greetd or terminate
 the active desktop. Restart greetd only after ending the desktop session, or
@@ -185,5 +192,6 @@ need a real login-session acceptance pass; previews do not prove these paths.
 The nwg-hello package and its installed configuration remain available. To roll
 back, restore `etc/greetd/config.toml` from the printed backup directory to
 `/etc/greetd/config.toml`, then restart greetd from a TTY after ending the desktop
-session (or reboot). This restores the previous greeter command; no PAM changes
-are made by this project.
+session (or reboot). To undo keyring integration separately, restore
+`etc/pam.d/greetd` from the backup made when the hooks were added to
+`/etc/pam.d/greetd`. Check for subsequent local changes before restoring.

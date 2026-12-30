@@ -137,6 +137,8 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert (plugins / 'hymission.so').read_text() == 'built overview'
             assert (plugins / 'hymission.so.abi').read_text() == 'test-abi\n'
             assert len([line for line in commands if line.startswith('cargo ')]) == 6
+            assert commands.count('systemctl --user enable --now gcr-ssh-agent.socket') == 1
+            assert not (home / '.ssh').exists()
             assert any(line.startswith('git ') for line in commands) == bool(missing_submodule)
             assert len(list(home.glob('.zshrc.bak.*'))) == 1
 

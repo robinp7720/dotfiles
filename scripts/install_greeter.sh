@@ -10,6 +10,10 @@ if [[ "$(id -u)" != 0 || -z "$owner" || "$owner" == root ]]; then
 fi
 id "$owner" >/dev/null
 getent passwd greeter >/dev/null
+if [[ ! -f /usr/lib/security/pam_gnome_keyring.so ]]; then
+  printf 'Install gnome-keyring before installing the greeter.\n' >&2
+  exit 1
+fi
 # The clock font may be installed only in the desktop user's private font tree.
 font_family="$(runuser -u "$owner" -- fc-match -f '%{family}' 0xProto)"
 font_source="$(runuser -u "$owner" -- fc-match -f '%{file}' 0xProto)"
@@ -47,6 +51,7 @@ fi
 
 backup="/var/backups/shell-greeter/$(date +%Y%m%d-%H%M%S)-$$"
 install -d -m 700 "$backup"
+"$ROOT/scripts/install_greetd_keyring.sh" /etc/pam.d/greetd "$backup"
 for target in /etc/greetd/config.toml /etc/shell-greeter /usr/local/bin/shell-greeter /usr/local/libexec/shell-greeter-session /usr/local/libexec/shell-greeter-compositor /usr/local/lib/shell-greeter/handoff /usr/local/share/fonts/shell-greeter; do
   if [[ -e "$target" || -L "$target" ]]; then
     cp -a --parents "$target" "$backup/"

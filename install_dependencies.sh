@@ -19,7 +19,7 @@ packages=(
   xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils
   greetd python python-gobject gdk-pixbuf2 adwaita-icon-theme
   networkmanager bluez bluez-utils power-profiles-daemon polkit-gnome
-  gnome-keyring gcr-4 kdeconnect pipewire pipewire-pulse wireplumber libpulse
+  gnome-keyring gcr-4 openssh kdeconnect pipewire pipewire-pulse wireplumber libpulse
 
   # Startup applications, shortcuts, theme and shell helpers.
   firefox kitty neovim zsh fzf eza bat ripgrep fd

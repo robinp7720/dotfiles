@@ -98,6 +98,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
             PATH=f'{bin_dir}:{env["PATH"]}',
             STARTUP_TEST_STATE=str(state_path), STARTUP_TEST_FAIL=fail,
             WAYLAND_DISPLAY='wayland-new', XDG_CURRENT_DESKTOP=compositor, BROWSER='firefox',
+            SSH_AUTH_SOCK='/run/user/1234/gcr/ssh',
             HYPRLAND_INSTANCE_SIGNATURE='hyprland-new', NIRI_SOCKET='/run/niri-new',
         )
         if missing:
@@ -122,6 +123,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         assert set(state['started_units']) == services, state
         imported = state['environment']
         assert imported['BROWSER'] == 'firefox', imported
+        assert imported['SSH_AUTH_SOCK'] == '/run/user/1234/gcr/ssh', imported
         assert imported['WAYLAND_DISPLAY'] == 'wayland-new', imported
         assert 'DISPLAY' not in imported, imported
         if compositor == 'hyprland':

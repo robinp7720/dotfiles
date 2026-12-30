@@ -18,6 +18,7 @@ The configuration targets Arch Linux or a derivative. Core runtime dependencies 
 
 - Desktop: `hyprland`, `niri`, `hypridle`, `hyprlock`, `hyprsunset`, `kitty`
 - Login: `greetd`, the bundled Rust shell greeter, `python-gobject`, `gdk-pixbuf2`; `xorg-xinit` and `xorg-server` for X11 sessions
+- Login keyring and SSH agent: `gnome-keyring`, `gcr-4`, `openssh`
 - Desktop services: `pipewire`, `wireplumber`, `networkmanager`, `bluez`, `power-profiles-daemon`, `polkit-gnome`
 - For Kite Mail, install `gnome-online-accounts`, `libadwaita`, `adwaita-icon-theme`, `openssl` and a Secret Service provider such as `gnome-keyring`.
 - Helpers: `bash`, `python`, `jq`, `playerctl`, `pactl`, `wpctl`, `brightnessctl`, `notify-send`, `grim`, `slurp`, `wl-copy`, `wl-paste`, `cliphist`
@@ -44,6 +45,20 @@ On an up-to-date Arch Linux system, run both scripts as your regular user. `inst
 After building, setup links supported configuration under `~/.config`, exposes binaries under `~/.local/bin`, installs user units, reloads the user daemon, and installs the root-owned greeter executable and greetd configuration when `sudo` is available. Greeter system backups live under `/var/backups/shell-greeter`; installation does not restart an active login session. Existing non-symlink paths are moved to timestamped backups. Links managed by older versions for removed desktop stacks are cleaned up without touching foreign paths.
 
 Use `INSTALL_SYSTEM_CONFIG=0 ./setup.sh` for a user-only pass that does not prompt for `sudo` or update system greeter files. The new greetd configuration takes effect after a service restart or reboot. See [the greeter guide](tools/greeter/README.md) for previews and rollback.
+
+### Login keyring and SSH
+
+The system greeter installer adds optional GNOME Keyring hooks to
+`/etc/pam.d/greetd`. Log out and sign back in with your password to unlock
+the Login keyring. Its password must match your account password. If they
+differ, change the Login keyring password in Passwords and Keys (Seahorse).
+
+User setup enables `gcr-ssh-agent.socket`. Hyprland sets `SSH_AUTH_SOCK`
+directly and systemd passes it to `niri-session`'s compositor service.
+GCR discovers SSH keys with a matching `.pub` file in `~/.ssh`. Check with
+`ssh-add -l`. On first use of an encrypted key, enter its passphrase and
+select automatic unlocking to save it in the keyring. Setup never copies
+SSH keys or stores passphrases.
 
 ### Hyprland gesture plugins
 
