@@ -9,4 +9,4 @@ mkdir -p -m700 "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 export SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png
 export SHELL_GREETER_FRAME_MARKER="$XDG_RUNTIME_DIR/odyssey-panel"
 printf 'greeter: beginning compositor startup\n' >&2
-exec /usr/local/libexec/shell-greeter-compositor
+exec /run/odyssey/launch.sh greeter

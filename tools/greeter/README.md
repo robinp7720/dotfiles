@@ -149,10 +149,12 @@ Configuration is validated before connecting to Wayland or greetd.
 This trial targets the existing Odyssey systemd-boot, mkinitcpio, TPM, greetd
 and private Aquamarine installation. It assumes greeter UID 965 and the
 2880×1800 eDP-1 panel at scale 1.2. It also needs ImageMagick and the Angular
-theme installed in `/usr/share/plymouth/themes/angular`. Run from the repo root.
+theme installed in `/usr/share/plymouth/themes/angular`, libpng and the private
+backend build dependencies listed below. Run from the repo root.
 
 ```sh
 cargo build --locked --release --manifest-path tools/greeter/Cargo.toml
+scripts/build_greeter_handoff.sh --boot-trial
 theme=$(mktemp -d)
 tools/greeter/boot/prepare.sh "$theme"
 tools/greeter/boot/build.sh "$theme" --check
@@ -165,6 +167,21 @@ The boot image on the EFI partition contains that image, Angular frames and
 license, the greeter and its trial configuration. Use public assets only.
 Wallpaper changes require rebuilding the trial. The normal Plymouth theme,
 default boot entry and recovery image stay in place.
+
+For this trial both Hyprland instances use a separate Aquamarine build.
+It initializes the first 2880×1800 XRGB8888 display buffer with the wallpaper
+after the normal buffer clear. Only the greeter keeps its outputs enabled on
+exit. If the installed libraries change, the launchers use the installed
+backend. A missing image or failed buffer mapping leaves the normal clear
+in place. A physical output reset can still interrupt the signal.
+
+On Odyssey, check the pixel copy with a separate offscreen GPU buffer.
+This test needs the Intel render node and does not change the active display.
+
+```sh
+c++ -std=c++23 -O2 tests/greeter_first_frame.cpp $(pkg-config --cflags --libs gbm libdrm libpng) -o "$theme/verify"
+"$theme/verify" "$theme/background.png"
+```
 
 During the trial the initrd copies temporary files into `/run`. Private bind
 mounts give greetd and its children the trial greeter and a matching Hyprland
@@ -179,6 +196,7 @@ After boot, compare the splash and greeter display modes and check both
 transitions visually. Use the monotonic journal to measure the delay.
 
 ```sh
+journalctl -b -o short-monotonic -g 'odyssey: initial display buffer'
 journalctl -b -o short-monotonic -u odyssey-plymouth-handoff -u odyssey-finish -u greetd
 journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
 ```
@@ -186,7 +204,7 @@ journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
 To cancel a pending trial, use `sudo bootctl set-oneshot ''`. Hold Space at
 startup to select the regular Arch Linux or recovery entry. The boot after the
 trial uses the persistent default. Once back on the normal image, remove only
-`/boot/EFI/Linux/arch-odyssey-angular.efi` to retire the trial before rebuilding.
+`/boot/EFI/Linux/arch-odyssey-frame.efi` to retire the trial before rebuilding.
 
 ## Deployment and rollback
 

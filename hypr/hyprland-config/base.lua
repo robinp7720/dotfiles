@@ -1,4 +1,9 @@
 -- Shared compositor settings for the desktop and greeter.
+-- Keep the private backend out of child applications.
+if os.getenv("ODYSSEY_FIRST_FRAME") == "1" then
+    local path = os.getenv("LD_LIBRARY_PATH") or ""
+    hl.env("LD_LIBRARY_PATH", (path:gsub("^/run/odyssey:?", "")))
+end
 hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("QT_QPA_PLATFORM", "wayland")

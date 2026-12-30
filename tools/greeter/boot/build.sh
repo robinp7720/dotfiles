@@ -23,7 +23,8 @@ test -x /usr/local/bin/shell-greeter
 test -x /usr/local/libexec/shell-greeter-compositor
 test -s /etc/systemd/system/odyssey-plymouth-handoff.service
 test -f /etc/systemd/system/greetd.service.d/60-odyssey-handoff.conf
-test ! -e /run/odyssey
+backend="$here/../target/boot-handoff"
+(cd "$backend" && sha256sum --check --status build.sha256 && sha256sum --check --status system.sha256)
 test ! -e /var/lib/pacman/db.lck
 cmp /proc/cmdline /etc/kernel/cmdline
 mkdir "$work/hooks" "$work/files" "$work/theme"
@@ -34,16 +35,19 @@ done
 for file in greetd.conf park.conf skip.conf odyssey-finish.service odyssey.conf greeter.lua; do
   install -m644 "$here/trial/$file" "$work/files/"
 done
-install -m755 "$here"/trial/{handoff,start}.sh "$here/../target/release/shell-greeter" "$work/files/"
+install -m644 "$backend/system.sha256" "$work/files/"
+install -m755 "$backend/libaquamarine.so.15" "$here"/trial/{handoff,start,launch}.sh "$here/../target/release/shell-greeter" "$work/files/"
 sed 's|/usr/local/libexec/shell-greeter-compositor|/run/odyssey/start.sh|' /etc/greetd/config.toml > "$work/files/greetd.toml"
 sed 's|^wallpaper = .*|wallpaper = "/run/odyssey/background.png"|' /etc/shell-greeter/config.toml > "$work/files/greeter.toml"
-sed 's|^Exec=|Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png |' \
+# The last trial's private mounts may still be visible while preparing this one.
+sed -e 's|^Exec=/usr/bin/systemd-cat|Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat|' \
+  -e 's| -- /usr/bin/start-hyprland$| -- /run/odyssey/launch.sh desktop|' \
   /etc/shell-greeter/wayland-sessions/hyprland.desktop > "$work/files/hyprland.desktop"
 chmod 644 "$work/files/"{*.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
-grep -Fq 'SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png' "$work/files/hyprland.desktop"
-sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular handoff trial)"/' /etc/os-release > "$work/os-release"
+grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular first frame trial)"/' /etc/os-release > "$work/os-release"
 cat > "$work/hooks/angular_handoff" <<'HOOK'
 build() {
   local src
@@ -85,7 +89,7 @@ if [[ $EUID != 0 ]]; then
 fi
 systemd-tmpfiles --root="$root" --create odyssey.conf
 cmp "$root/run/odyssey/background.png" "$work/theme/background.png"
-for f in shell-greeter start.sh handoff.sh; do test -x "$root/run/odyssey/$f"; done
+for f in shell-greeter start.sh launch.sh handoff.sh; do test -x "$root/run/odyssey/$f"; done
 for unit in greetd.service odyssey-plymouth-handoff.service plymouth-quit.service plymouth-quit-wait.service; do
   test -s "$root/run/systemd/system/$unit.d/90-odyssey-trial.conf"
 done
@@ -99,6 +103,9 @@ if [[ $mode == --check ]]; then exit 0; fi
   cd "$root/run"
   setpriv --reuid=greeter --regid=greeter --init-groups /usr/bin/bash -ec '
     test -x odyssey/start.sh
+    test -x odyssey/launch.sh
+    test -r odyssey/libaquamarine.so.15
+    test -r odyssey/system.sha256
     test -x odyssey/shell-greeter
     for f in background.png greeter.lua greeter.toml hyprland.desktop; do
       test -r "odyssey/$f"
@@ -109,7 +116,7 @@ mountpoint -q /boot
 cmp "$kernel" /boot/vmlinuz-linux
 grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
 sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
-id=arch-odyssey-angular.efi
+id=arch-odyssey-frame.efi
 image=/boot/EFI/Linux/$id
 verify_default() {
   bootctl list --no-pager > "$work/entries" || return 1

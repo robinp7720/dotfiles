@@ -1,0 +1,38 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8558e2e..e8c39e4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -73,3 +73,4 @@ set_target_properties(aquamarine PROPERTIES VERSION ${AQUAMARINE_VERSION}
+                                             SOVERSION 15)
+-target_link_libraries(aquamarine OpenGL::EGL OpenGL::GLES3 PkgConfig::deps Threads::Threads)
++find_package(PNG REQUIRED)
++target_link_libraries(aquamarine PNG::PNG OpenGL::EGL OpenGL::GLES3 PkgConfig::deps Threads::Threads)
+ check_include_file("sys/timerfd.h" HAS_TIMERFD)
+diff --git a/src/allocator/Swapchain.cpp b/src/allocator/Swapchain.cpp
+index edc4aff..987c71f 100644
+--- a/src/allocator/Swapchain.cpp
++++ b/src/allocator/Swapchain.cpp
+@@ -1,2 +1,5 @@
+ #include <algorithm>
++#include <atomic>
++#include <cstdlib>
++#include "first_frame.hpp"
+ #include <aquamarine/allocator/Swapchain.hpp>
+@@ -4,2 +7,3 @@
+ #include "FormatUtils.hpp"
++#include <syslog.h>
+
+@@ -91,2 +95,13 @@ bool Aquamarine::CSwapchain::fullReconfigure(const SSwapchainOptions& options_)
+
++    // Hyprland requests next(nullptr) then rolls back for its initial modeset.
++    // Seed only that fresh buffer, never a reused buffer or a cursor.
++    static std::atomic_flag attempted{};
++    if (options_.scanout && !options_.cursor && !options_.multigpu && options_.length == 3 &&
++        options_.size == Vector2D{Odyssey::width, Odyssey::height} && options_.format == GBM_FORMAT_XRGB8888 &&
++        backendImpl && backendImpl->type() == AQ_BACKEND_DRM && std::getenv("ODYSSEY_FIRST_FRAME") && !attempted.test_and_set()) {
++        auto& first = bfs.at((lastAcquired + 1) % bfs.size());
++        const bool ok = first->dmabuf().format == GBM_FORMAT_XRGB8888 &&
++                        Odyssey::paint(*first, "/run/odyssey/background.png");
++        syslog(LOG_NOTICE, "odyssey: initial display buffer %s", ok ? "painted" : "using default");
++    }
+     buffers = std::move(bfs);

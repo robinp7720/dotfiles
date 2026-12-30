@@ -6,6 +6,11 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 version=0.16.0
 revision=b77d67648336223a6c8fb88844ae316e7b72b574
 artifact="$ROOT/tools/greeter/target/handoff"
+extra=()
+if [[ ${1:-} == --boot-trial ]]; then
+  artifact="$ROOT/tools/greeter/target/boot-handoff"
+  extra=("$ROOT/tools/greeter/boot/first_frame.patch" "$ROOT/tools/greeter/boot/first_frame.hpp")
+fi
 patch="$ROOT/tools/greeter/patches/aquamarine-$version-preserve-greeter-outputs.patch"
 harness="$ROOT/tests/greeter_drm_handoff.cpp"
 if [[ "$(pkg-config --modversion aquamarine)" != "$version" ]]; then
@@ -16,7 +21,7 @@ fi
 # and the installed compositor and library set still match.
 build_manifest() (
   cd "$artifact" &&
-    sha256sum "$ROOT/scripts/build_greeter_handoff.sh" "$patch" "$harness" \
+    sha256sum "$ROOT/scripts/build_greeter_handoff.sh" "$patch" "$harness" "${extra[@]}" \
       libaquamarine.so.15 system.sha256 source-revision
 )
 
@@ -33,6 +38,10 @@ trap 'rm -rf -- "$work"' EXIT
 git clone --quiet --depth 1 --branch "v$version" https://github.com/hyprwm/aquamarine.git "$work/source"
 [[ "$(git -C "$work/source" rev-parse HEAD)" == "$revision" ]]
 git -C "$work/source" apply "$patch"
+if ((${#extra[@]})); then
+  git -C "$work/source" apply "${extra[0]}"
+  cp "${extra[1]}" "$work/source/src/allocator/"
+fi
 cmake -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$work/build" --target aquamarine attachments output commitThread -j "${GREETER_BUILD_JOBS:-4}"
 ctest --test-dir "$work/build" -R '^(attachments|output|commitThread)$' --output-on-failure

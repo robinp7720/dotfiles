@@ -2,6 +2,11 @@
 require("./monitors.lua")
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1.2 })
+-- Keep the private backend out of child applications.
+if os.getenv("ODYSSEY_FIRST_FRAME") == "1" then
+    local path = os.getenv("LD_LIBRARY_PATH") or ""
+    hl.env("LD_LIBRARY_PATH", (path:gsub("^/run/odyssey:?", "")))
+end
 hl.env("XCURSOR_SIZE", "24")
 hl.env("XCURSOR_THEME", "capitaine-cursors")
 hl.config({
