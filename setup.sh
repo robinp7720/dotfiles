@@ -243,6 +243,10 @@ if command -v systemctl >/dev/null 2>&1; then
   if ! systemctl --user daemon-reload; then
     warn "systemctl --user daemon-reload failed"
   fi
+  # GCR also exports SSH_AUTH_SOCK to the user manager for niri-session.
+  if ! systemctl --user enable --now gcr-ssh-agent.socket; then
+    warn "failed to enable/start gcr-ssh-agent.socket"
+  fi
   if [[ "${AUTO_ENABLE_SPOTIFY_SERVICE:-1}" == "1" ]]; then
     if command -v pactl >/dev/null 2>&1 && command -v spotify >/dev/null 2>&1; then
       if ! systemctl --user enable --now auto-spotify.service; then
