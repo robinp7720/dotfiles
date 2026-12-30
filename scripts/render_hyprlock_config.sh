@@ -8,13 +8,18 @@ TEMPLATE="${HYPRLOCK_TEMPLATE:-$SCRIPT_DIR/../hypr/hyprlock.conf}"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 DESTINATION="${HYPRLOCK_RUNTIME_CONFIG:-$RUNTIME_DIR/hyprlock.generated.conf}"
 FOCUSED_OUTPUT=""
+face=0
 
 usage() {
-  printf 'Usage: %s [--output connector] [--destination path]\n' "$0"
+  printf 'Usage: %s [--face] [--output connector] [--destination path]\n' "$0"
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --face)
+      face=1
+      shift
+      ;;
     --output)
       [[ $# -ge 2 ]] || { usage >&2; exit 2; }
       FOCUSED_OUTPUT="$2"
@@ -88,8 +93,17 @@ mkdir -p "$(dirname "$DESTINATION")"
 temp_config="$(mktemp "$(dirname "$DESTINATION")/.hyprlock.XXXXXX")"
 trap 'rm -f "$temp_config"' EXIT
 
-sed "s|^[[:space:]]*monitor = # @dashboard-monitor@$|    monitor = $FOCUSED_OUTPUT|" \
-  "$TEMPLATE" > "$temp_config"
+edits=(-e "s|^[[:space:]]*monitor = # @dashboard-monitor@$|    monitor = $FOCUSED_OUTPUT|")
+if (( face )); then
+  # Password-only PAM is the same login stack included by the stock service.
+  printf 'auth {\n    pam:module = login\n    face:enabled = true\n}\n' > "$temp_config"
+  edits+=(
+    -e 's|^    hide_cursor = true$|    hide_cursor = false|'
+    -e 's|^    text = .* # @face-icon@$|    text = $FACEICON|'
+    -e 's|^    text = .* # @face-status@$|    text = $FACESTATUS\n    onclick = face:toggle|'
+  )
+fi
+sed "${edits[@]}" "$TEMPLATE" >> "$temp_config"
 chmod 600 "$temp_config"
 mv "$temp_config" "$DESTINATION"
 trap - EXIT

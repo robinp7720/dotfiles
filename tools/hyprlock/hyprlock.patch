@@ -1,0 +1,260 @@
+diff --git a/src/auth/Auth.cpp b/src/auth/Auth.cpp
+index bb386c6..260a382 100644
+--- a/src/auth/Auth.cpp
++++ b/src/auth/Auth.cpp
+@@ -33,6 +33,10 @@ void CAuth::submitInput(const std::string& input) {
+     g_pHyprlock->clearPasswordBuffer();
+ }
+
++bool CAuth::canScan() const {
++    return std::ranges::any_of(m_vImpls, [](const auto& impl) { return impl->canScan(); });
++}
++
+ bool CAuth::checkWaiting() {
+     return std::ranges::any_of(m_vImpls, [](const auto& i) { return i->checkWaiting(); });
+ }
+diff --git a/src/auth/Auth.hpp b/src/auth/Auth.hpp
+index 16c2be0..967af51 100644
+--- a/src/auth/Auth.hpp
++++ b/src/auth/Auth.hpp
+@@ -16,6 +16,7 @@ class IAuthImplementation {
+     virtual ~IAuthImplementation() = default;
+
+     virtual eAuthImplementations       getImplType()                         = 0;
++    virtual bool                       canScan() const { return false; }
+     virtual void                       init()                                = 0;
+     virtual void                       handleInput(const std::string& input) = 0;
+     virtual bool                       checkWaiting()                        = 0;
+@@ -31,6 +32,7 @@ class CAuth {
+     CAuth();
+
+     void                       start();
++    bool                       canScan() const;
+
+     void                       submitInput(const std::string& input);
+     bool                       checkWaiting();
+diff --git a/src/auth/Pam.cpp b/src/auth/Pam.cpp
+index 9237268..af747c5 100644
+--- a/src/auth/Pam.cpp
++++ b/src/auth/Pam.cpp
+@@ -1,3 +1,4 @@
++#include "Face.hpp"
+ #include "Pam.hpp"
+ #include "../config/ConfigManager.hpp"
+ #include "../core/hyprlock.hpp"
+@@ -112,7 +113,7 @@ CPam::CPam() {
+     m_sConversationState.waitForInput = [this]() { this->waitForInput(); };
+
+     static const auto ENABLEFINGERPRINT = g_pConfigManager->getValue<Hyprlang::INT>("auth:fingerprint:enabled");
+-    m_sConversationState.deferStart     = *ENABLEFINGERPRINT;
++    m_sConversationState.deferStart     = *ENABLEFINGERPRINT || g_face.enabled();
+ }
+
+ CPam::~CPam() {
+@@ -128,7 +129,7 @@ void CPam::init() {
+                 // Show the prompt the next transaction will start with, not whatever the last one was (e.g. an OTP challenge).
+                 m_sConversationState.prompt = m_sConversationState.firstPrompt.empty() ? "Password: " : m_sConversationState.firstPrompt;
+                 g_pHyprlock->enqueueForceUpdateTimers();
+-                waitForInput();
++                waitForInput(true);
+                 m_sConversationState.preSubmittedPrompt = m_sConversationState.prompt;
+                 m_sConversationState.inputPreSubmitted  = true;
+             }
+@@ -192,11 +193,16 @@ bool CPam::auth() {
+     return true;
+ }
+
+-void CPam::waitForInput() {
++bool CPam::canScan() const {
++    return m_canScan.load();
++}
++
++void CPam::waitForInput(bool first) {
+     std::unique_lock<std::mutex> lk(m_sConversationState.inputMutex);
+     m_bBlockInput                          = false;
+     m_sConversationState.waitingForPamAuth = false;
+     m_sConversationState.inputRequested    = true;
++    m_canScan = first;
+     m_sConversationState.inputSubmittedCondition.wait(
+         lk, [this] { return !m_sConversationState.inputRequested || m_sConversationState.terminateRequested || g_pHyprlock->isFadingOutOrTerminating(); });
+     m_bBlockInput = true;
+@@ -208,6 +214,7 @@ void CPam::handleInput(const std::string& input) {
+     if (!m_sConversationState.inputRequested)
+         Log::logger->log(Log::ERR, "SubmitInput called, but the auth thread is not waiting for input!");
+
++    m_canScan = false;
+     m_sConversationState.input             = input;
+     m_sConversationState.inputRequested    = false;
+     m_sConversationState.waitingForPamAuth = true;
+diff --git a/src/auth/Pam.hpp b/src/auth/Pam.hpp
+index 4a24c44..c59c834 100644
+--- a/src/auth/Pam.hpp
++++ b/src/auth/Pam.hpp
+@@ -38,7 +38,8 @@ class CPam : public IAuthImplementation {
+
+     CPam();
+
+-    void waitForInput();
++    bool canScan() const override;
++    void waitForInput(bool first = false);
+
+     virtual ~CPam();
+     virtual eAuthImplementations getImplType() {
+@@ -55,6 +56,7 @@ class CPam : public IAuthImplementation {
+     std::thread           m_thread;
+     SPamConversationState m_sConversationState;
+
++    std::atomic_bool      m_canScan = false;
+     bool                  m_bBlockInput = false;
+
+     std::string           m_sPamModule = "";
+diff --git a/src/config/ConfigManager.cpp b/src/config/ConfigManager.cpp
+index eafa8e1..28cc1e2 100644
+--- a/src/config/ConfigManager.cpp
++++ b/src/config/ConfigManager.cpp
+@@ -250,6 +250,7 @@ void CConfigManager::init() {
+     m_config.addConfigValue("general:fail_timeout", Hyprlang::INT{2000});
+     m_config.addConfigValue("general:disable_screencopy", Hyprlang::INT{0});
+
++    m_config.addConfigValue("auth:face:enabled", Hyprlang::INT{0});
+     m_config.addConfigValue("auth:pam:enabled", Hyprlang::INT{1});
+     m_config.addConfigValue("auth:pam:module", Hyprlang::STRING{"hyprlock"});
+     m_config.addConfigValue("auth:fingerprint:enabled", Hyprlang::INT{0});
+diff --git a/src/core/hyprlock.cpp b/src/core/hyprlock.cpp
+index 27b5351..178db16 100644
+--- a/src/core/hyprlock.cpp
++++ b/src/core/hyprlock.cpp
+@@ -1,3 +1,4 @@
++#include "../auth/Face.hpp"
+ #include "hyprlock.hpp"
+ #include "../helpers/Log.hpp"
+ #include "../config/ConfigManager.hpp"
+@@ -402,6 +403,7 @@ void CHyprlock::run() {
+
+     g_pAuth = makeUnique<CAuth>();
+     g_pAuth->start();
++    g_face.start();
+
+     registerSignalAction(SIGUSR1, handleUnlockSignal, SA_RESTART);
+     registerSignalAction(SIGUSR2, handleForceUpdateSignal);
+@@ -514,6 +516,7 @@ void CHyprlock::run() {
+     m_sLoopState.timerEvent = true;
+     m_sLoopState.timerCV.notify_all();
+
++    g_face.stop();
+     pthread_kill(pollThr.native_handle(), SIGRTMIN);
+
+     if (g_pAuth)
+@@ -691,12 +694,19 @@ void CHyprlock::handleKeySym(xkb_keysym_t sym, bool composed) {
+     if (SYM == XKB_KEY_Escape || (m_bCtrl && (SYM == XKB_KEY_u || SYM == XKB_KEY_BackSpace || SYM == XKB_KEY_a))) {
+         Log::logger->log(Log::INFO, "Clearing password buffer");
+
++        g_face.password();
+         m_sPasswordState.passBuffer = "";
+     } else if (SYM == XKB_KEY_Return || SYM == XKB_KEY_KP_Enter) {
+         Log::logger->log(Log::INFO, "Authenticating");
+
+         static const auto IGNOREEMPTY = g_pConfigManager->getValue<Hyprlang::INT>("general:ignore_empty_input");
+
++        if (m_sPasswordState.passBuffer.empty() && g_face.enabled()) {
++            if (!g_face.scanning())
++                g_face.toggle();
++            return;
++        }
++
+         if (m_sPasswordState.passBuffer.empty() && *IGNOREEMPTY) {
+             Log::logger->log(Log::INFO, "Ignoring empty input");
+             return;
+@@ -719,8 +729,10 @@ void CHyprlock::handleKeySym(xkb_keysym_t sym, bool composed) {
+         int  len     = (composed) ? xkb_compose_state_get_utf8(g_pSeatManager->m_pXKBComposeState, buf, sizeof(buf)) /* nullbyte */ + 1 :
+                                     xkb_keysym_to_utf8(SYM, buf, sizeof(buf)) /* already includes a nullbyte */;
+
+-        if (len > 1)
++        if (len > 1) {
++            g_face.password();
+             m_sPasswordState.passBuffer += std::string{buf, len - 1};
++        }
+     }
+ }
+
+diff --git a/src/main.cpp b/src/main.cpp
+index 0c84038..5e8fb97 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,3 +1,4 @@
++#include "auth/Face.hpp"
+
+ #include "config/ConfigManager.hpp"
+ #include "core/hyprlock.hpp"
+@@ -17,6 +18,9 @@ static void printVersion() {
+ }
+
+ int main(int argc, char** argv, char** envp) {
++    if (argc == 2 && std::string_view(argv[1]) == "--face-check")
++        return CFace::authenticate();
++
+     std::vector<const char*>        args(argv, argv + argc);
+
+     Hyprutils::CLI::CArgumentParser argParser(args);
+diff --git a/src/renderer/widgets/IWidget.cpp b/src/renderer/widgets/IWidget.cpp
+index 45a9c08..6745ea0 100644
+--- a/src/renderer/widgets/IWidget.cpp
++++ b/src/renderer/widgets/IWidget.cpp
+@@ -1,3 +1,4 @@
++#include "../../auth/Face.hpp"
+ #include "IWidget.hpp"
+ #include "../../helpers/Log.hpp"
+ #include "../../core/hyprlock.hpp"
+@@ -232,6 +233,13 @@ IWidget::SFormatResult IWidget::formatString(std::string in) {
+         result.allowForceUpdate = true;
+     }
+
++    if (in == "$FACESTATUS" || in == "$FACEICON") {
++        const bool ICON      = in == "$FACEICON";
++        in                   = ICON ? g_face.icon() : g_face.status();
++        result.updateEveryMs = ICON && g_face.scanning() ? 120 : 500;
++        result.allowForceUpdate = true;
++    }
++
+     if (in.contains("$PAMPROMPT")) {
+         const auto PROMPT = g_pAuth->getPrompt(AUTH_IMPL_PAM);
+         replaceInString(in, "$PAMPROMPT", PROMPT.value_or(""));
+diff --git a/src/renderer/widgets/Label.cpp b/src/renderer/widgets/Label.cpp
+index bdc7dd8..64abaa1 100644
+--- a/src/renderer/widgets/Label.cpp
++++ b/src/renderer/widgets/Label.cpp
+@@ -1,3 +1,4 @@
++#include "../../auth/Face.hpp"
+ #include "Label.hpp"
+ #include "../Renderer.hpp"
+ #include "../AsyncResourceManager.hpp"
+@@ -182,6 +183,10 @@ CBox CLabel::getBoundingBoxWl() const {
+ }
+
+ void CLabel::onClick(uint32_t button, bool down, const Vector2D& pos) {
++    if (down && onclickCommand == "face:toggle") {
++        g_face.toggle();
++        return;
++    }
+     if (down && !onclickCommand.empty())
+         spawnAsync(onclickCommand);
+ }
+diff --git a/src/renderer/widgets/PasswordInputField.cpp b/src/renderer/widgets/PasswordInputField.cpp
+index bd25f9c..459b562 100644
+--- a/src/renderer/widgets/PasswordInputField.cpp
++++ b/src/renderer/widgets/PasswordInputField.cpp
+@@ -1,3 +1,4 @@
++#include "../../auth/Face.hpp"
+ #include "PasswordInputField.hpp"
+ #include "../AsyncResourceManager.hpp"
+ #include "../Renderer.hpp"
+@@ -174,6 +175,9 @@ void CPasswordInputField::updateDots() {
+ }
+
+ bool CPasswordInputField::draw(const SRenderData& data) {
++    if (g_face.scanning())
++        return false;
++
+     if (firstRender || redrawShadow) {
+         firstRender  = false;
+         redrawShadow = false;

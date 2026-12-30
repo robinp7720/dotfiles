@@ -41,5 +41,10 @@ else
 fi
 
 if [[ "$action" == "on" ]]; then
+  # SIGURG only requests a scan in the fork. Never send an unlock signal.
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    pkill --signal URG --require-handler --env "WAYLAND_DISPLAY=$WAYLAND_DISPLAY" \
+      -u "$(id -u)" -x hyprlock-face 2>/dev/null || true
+  fi
   idle_brightness restore
 fi

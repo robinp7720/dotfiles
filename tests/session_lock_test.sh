@@ -45,6 +45,11 @@ EOF
 exit "${TEST_PGREP_EXIT:-1}"
 EOF
 
+  cat > "$bin_dir/pkill" <<'EOF'
+#!/usr/bin/env bash
+printf 'pkill %s\n' "$*" >> "${TEST_LOG:?}"
+EOF
+
   cat > "$bin_dir/hyprlock" <<'EOF'
 #!/usr/bin/env bash
 printf 'hyprlock %s\n' "$*" >> "${TEST_LOG:?}"
@@ -108,6 +113,21 @@ test_runtime_renderer() {
   [[ "$(grep -Fc 'monitor = DP-5' "$rendered")" -eq 11 ]] ||
     fail "renderer did not target every dashboard widget"
   [[ "$(stat -c %a "$rendered")" == "600" ]] || fail "runtime config is not user-only"
+  if grep -Eq 'face:enabled|face:toggle|\$FACE(ICON|STATUS)' "$rendered"; then
+    fail "stock Hyprlock received settings reserved for the fork"
+  fi
+
+  "$ROOT_DIR/scripts/render_hyprlock_config.sh" --face --output DP-5 \
+    --destination "$rendered" >/dev/null
+  assert_contains "$rendered" 'pam:module = login'
+  assert_contains "$rendered" 'face:enabled = true'
+  assert_contains "$rendered" 'text = $FACEICON'
+  assert_contains "$rendered" 'text = $FACESTATUS'
+  assert_contains "$rendered" 'onclick = face:toggle'
+  assert_contains "$rendered" 'hide_cursor = false'
+  assert_contains "$rendered" 'ignore_empty_input = true'
+  [[ "$(grep -Fc 'monitor = DP-5' "$rendered")" -eq 11 ]] ||
+    fail "face unlock widgets did not stay on the focused output"
 
   PATH="$bin_dir:/usr/bin:/bin" \
   TEST_LOG="$workdir/renderer.log" \
@@ -186,6 +206,46 @@ test_shared_lock_launcher() {
   [[ ! -s "$log" ]] || fail "active locker should make the launcher a no-op"
 }
 
+test_face_launcher() (
+  local workdir="$1"
+  local bin_dir="$2"
+  local repo="$workdir/face"
+  local log="$workdir/face.log"
+  mkdir -p "$repo/scripts" "$repo/tools/hyprlock/target" "$repo/pam.d"
+  # Test the installed and missing policy paths without depending on host PAM.
+  sed "s|/etc/pam.d/|$repo/pam.d/|g" "$ROOT_DIR/scripts/session_lock.sh" > "$repo/scripts/session_lock.sh"
+  cp "$ROOT_DIR/tools/hyprlock/hyprlock-face" "$repo/tools/hyprlock/"
+  cp "$repo/tools/hyprlock/hyprlock-face" "$repo/pam.d/"
+  touch "$repo/pam.d/login"
+  cat > "$repo/tools/hyprlock/target/hyprlock-face" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+grep -Fq 'face:enabled = true' "$2"
+printf 'face %s\n' "$*" >> "$TEST_LOG"
+exit "${TEST_FACE_EXIT:-0}"
+EOF
+  chmod +x "$repo/tools/hyprlock/target/hyprlock-face"
+  unset HYPRLOCK_BIN
+  export PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" HOME="$workdir/home"
+  export RENDER_CONFIG_BIN="$ROOT_DIR/scripts/render_hyprlock_config.sh"
+  export ALBUM_ART_UPDATE_BIN="$bin_dir/noop" HYPRLOCK_RUNTIME_CONFIG="$repo/runtime.conf"
+  bash "$repo/scripts/session_lock.sh"
+  assert_contains "$log" "face --config $repo/runtime.conf --no-fade-in"
+  if grep -q '^hyprlock ' "$log"; then fail 'stock locker ran after face unlock'; fi
+
+  : > "$log"
+  TEST_FACE_EXIT=1 bash "$repo/scripts/session_lock.sh"
+  assert_contains "$log" "face --config $repo/runtime.conf --no-fade-in"
+  assert_contains "$log" "hyprlock --config $repo/runtime.conf --no-fade-in"
+  if grep -Fq 'face:enabled' "$repo/runtime.conf"; then fail 'stock fallback used fork settings'; fi
+
+  : > "$log"
+  echo 'different policy' > "$repo/pam.d/hyprlock-face"
+  bash "$repo/scripts/session_lock.sh"
+  if grep -q '^face ' "$log"; then fail 'unexpected PAM policy enabled the fork'; fi
+  assert_contains "$log" "hyprlock --config $repo/runtime.conf --no-fade-in"
+)
+
 test_compositor_dpms_and_context() {
   local workdir="$1"
   local bin_dir="$2"
@@ -195,11 +255,13 @@ test_compositor_dpms_and_context() {
   PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_COMPOSITOR=hyprland \
     "$ROOT_DIR/scripts/session_display.sh" off
   assert_contains "$log" 'dispatch hl.dsp.dpms({ action = "off" })'
+  if grep -q '^pkill ' "$log"; then fail 'screen off requested a scan'; fi
 
   : > "$log"
-  PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_COMPOSITOR=niri \
+  PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_COMPOSITOR=niri WAYLAND_DISPLAY=test-display \
     "$ROOT_DIR/scripts/session_display.sh" on
   assert_contains "$log" 'msg action power-on-monitors'
+  assert_contains "$log" "pkill --signal URG --require-handler --env WAYLAND_DISPLAY=test-display -u $(id -u) -x hyprlock-face"
   assert_contains "$log" 'brightnessctl --class=backlight -r'
 
   PATH="$bin_dir:/usr/bin:/bin" TEST_LOG="$log" TEST_WLUMA=false \
@@ -235,6 +297,7 @@ main() {
 
   test_runtime_renderer "$workdir" "$bin_dir"
   test_shared_lock_launcher "$workdir" "$bin_dir"
+  test_face_launcher "$workdir" "$bin_dir"
   test_compositor_dpms_and_context "$workdir" "$bin_dir"
 
   printf 'ok - session lock integration tests passed\n'

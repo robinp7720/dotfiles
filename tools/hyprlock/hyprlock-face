@@ -1,0 +1,9 @@
+#%PAM-1.0
+# One face check, no password conversation or password failure accounting.
+auth requisite pam_succeed_if.so quiet user = robin
+auth requisite pam_nologin.so successok
+auth requisite pam_shells.so
+auth requisite pam_faillock.so preauth silent
+auth [success=done default=die] pam_howdy.so
+auth requisite pam_deny.so
+account include login

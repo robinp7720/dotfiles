@@ -244,6 +244,7 @@ vigil control-center close
 - Matugen writes generated palettes to ignored runtime paths. Run `matugen image <wallpaper> -c ~/.config/matugen/config.toml` to refresh them.
 - Colors, geometry, motion, and reduced-motion options are documented in [the desktop design contract](matugen/UI_STYLE.md). Vigil reloads its theme automatically after Matugen generation.
 - `scripts/session_lock.sh` closes transient Vigil UI, refreshes lock-safe context, and uses `swaylock` only as an emergency fallback.
+- The Howdy laptop can opt into [face unlock on wake](tools/hyprlock/README.md). Super+L keeps the camera off until you press Enter with an empty password field or click the face unlock prompt.
 - Vigil owns `org.freedesktop.Notifications`; normal notification clients such as `notify-send` continue to work.
 - Set `AUTO_ENABLE_SPOTIFY_SERVICE=0` while running setup to skip the optional Bluetooth Spotify service.
 - Codex maintenance runs at compositor login, at most once successfully per boot with a default 24-hour cooldown; it is not a daily timer. It first invokes Codex to group and commit all existing changes with relevant messages (nested submodules before their parent pointers), then attempts one evidenced improvement in an independent checkout. Commit-only failures stop the improvement pass. Automation leaves commits local; publish them separately, pushing submodules before the parent.
