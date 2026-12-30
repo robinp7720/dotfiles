@@ -52,7 +52,7 @@ assert(run(files, current) == local_dir .. "hymission.so\n" .. local_dir .. "hyp
 assert(run(files, nil) == "", "unknown running ABI must fail closed")
 assert(run({}, current) == "", "clean installation must work without plugins")
 
--- Overview gestures: up shows the current workspace, down the whole monitor.
+-- Overview gestures: down shows the current workspace, up the whole monitor.
 local function gestures(patched)
     local native, plugin, config = {}, {}, {}
     io.open = function() end
@@ -90,7 +90,7 @@ end
 
 local native, plugin, config = gestures(true)
 assert(#native == 0, "forked hymission must not register discrete overview swipes")
-assert(config.gesture_invert_vertical == 1, "swiping up must open the current-workspace side")
+assert(config.gesture_invert_vertical == 0, "swiping down must open the current-workspace side")
 assert(config.forceall_only_active_monitor == 1, "swiping down must stay on the cursor's monitor")
 assert(config.only_active_monitor == 1, "default overview scope must stay on one monitor")
 assert(config.search_enabled == 0, "the overview must not offer window search")
@@ -111,8 +111,8 @@ for _, spec in ipairs(native) do by_direction[spec.direction] = spec end
 by_direction.up.action()
 by_direction.down.action()
 assert(not config[1].error, "probing an upstream hymission must not raise a config error")
-assert(config[1].opened == "onlycurrentworkspace" and config[2].opened == "default",
-    "discrete swipes must open the current workspace (up) and the monitor (down)")
+assert(config[1].opened == "default" and config[2].opened == "onlycurrentworkspace",
+    "discrete swipes must open the current workspace (down) and the monitor (up)")
 
 io.open, io.popen, os.getenv, print = real_open, real_popen, real_getenv, real_print
 print("Hyprland plugin ABI and overview gesture checks passed.")

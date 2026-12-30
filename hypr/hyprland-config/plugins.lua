@@ -77,8 +77,8 @@ local settings = {
         expand_selected_window = 1,
         overview_focus_follows_mouse = 1,
         multi_workspace_sort_recent_first = 1,
-        -- Swipe up for the current workspace, down for the whole monitor.
-        gesture_invert_vertical = 1,
+        -- Swipe down for the current workspace, up for the whole monitor.
+        gesture_invert_vertical = 0,
         gesture_close_restores_focus = 1,
         niri_mode = 0,
         niri_scroll_pixels_per_delta = 1.0,
@@ -131,8 +131,8 @@ for _, plugin in ipairs(hl.get_loaded_plugins()) do
 end
 
 -- Mission Control on three-finger vertical swipes, tracking the fingers 1:1:
---   up   -> windows on the current workspace
---   down -> windows from every workspace on the monitor under the cursor
+--   down -> windows on the current workspace
+--   up   -> windows from every workspace on the monitor under the cursor
 -- Swiping the opposite way closes the overview; keep going to switch views.
 -- `recommand` names its wide side `forceall`, which spans every monitor unless
 -- hymission is the tools/hymission fork. The fork also lets the overview drop
@@ -158,12 +158,12 @@ if hymission and hymission.gesture then
         -- Upstream hymission: keep the scopes, but open without finger tracking.
         hl.gesture({
             fingers = 3,
-            direction = "up",
+            direction = "down",
             action = function() hymission.open("onlycurrentworkspace") end,
         })
         hl.gesture({
             fingers = 3,
-            direction = "down",
+            direction = "up",
             action = function() hymission.open() end,
         })
     end
