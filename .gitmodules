@@ -12,6 +12,10 @@
 [submodule "logiops"]
 	path = tools/logiops
 	url = ../logiops.git
+[submodule "tpm-fido"]
+	path = tools/tpm-fido
+	url = ../tpm-fido.git
+	branch = main
 [submodule "tools/zeitgeist"]
 	path = tools/zeitgeist
 	url = https://gitlab.freedesktop.org/zeitgeist/zeitgeist.git
