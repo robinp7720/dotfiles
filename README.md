@@ -46,6 +46,14 @@ After building, setup links supported configuration under `~/.config`, exposes b
 
 Use `INSTALL_SYSTEM_CONFIG=0 ./setup.sh` for a user-only pass that does not prompt for `sudo` or update system greeter files. The new greetd configuration takes effect after a service restart or reboot. See [the greeter guide](tools/greeter/README.md) for previews and rollback.
 
+### Zsh
+
+Kitty starts Zsh without changing the account login shell. `./install_dependencies.sh`
+clones Oh My Zsh and zsh-autosuggestions into your home directory if missing.
+It leaves existing checkouts alone. `./setup.sh` links `zshrc` to `~/.zshrc`.
+The Agnoster prompt uses the configured Nerd Font. Press Ctrl-R to search
+history or Ctrl-T to preview and insert a file with fzf.
+
 ### Login keyring and SSH
 
 The system greeter installer adds optional GNOME Keyring hooks to

@@ -13,7 +13,6 @@ DISABLE_UNTRACKED_FILES_DIRTY="true"
 
 plugins=(
     git
-    fzf
     node
     npm
     colorize
@@ -24,11 +23,15 @@ plugins=(
     git-auto-fetch
     git-extras
     taskwarrior
-    zsh-autosuggestions
     command-not-found
     bgnotify
 )
 
+# fzf's widgets need a terminal, including when Zsh is invoked with -ic.
+[[ -t 0 ]] && (( $+commands[fzf] )) && plugins+=(fzf)
+if [[ -r "${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-autosuggestions/zsh-autosuggestions.plugin.zsh" ]]; then
+  plugins+=(zsh-autosuggestions)
+fi
 
 # Options for oh-my-zsh plugins
 # ---------------------
@@ -69,13 +72,16 @@ alias yay=$AURHELPER
 
 # Deleting stuff is dangerous
 alias rrm="/usr/bin/rm"
-alias rm='trash'
+if (( ! $+commands[trash] && $+commands[gio] )); then
+  alias rm='gio trash'
+else
+  alias rm='trash'
+fi
 
-# libqcalculate is a far better calculator 
-alias calc=qalc
+(( $+commands[qalc] )) && alias calc=qalc
 
 # Hide the terminal when specific applications are run
-alias mpv="devour mpv"
+(( $+commands[devour] )) && alias mpv="devour mpv"
 
 # Colorize the output from ip by default
 alias ip='ip -c'
@@ -84,9 +90,9 @@ alias v='vim'
 alias vim='nvim'
 
 alias cat='bat'
-alias dig='dog'
-alias df='duf'
-alias du='dust'
+(( $+commands[dog] )) && alias dig='dog'
+(( $+commands[duf] )) && alias df='duf'
+(( $+commands[dust] )) && alias du='dust'
 
 # eza commands
 alias ls='eza -lbF --git --icons --header'
@@ -133,15 +139,13 @@ export FZF_CTRL_T_OPTS="--preview 'preview {}'"
 
 # Show a nice greeting when opening a terminal
 # ---------------------
-greeting() {
-    printf "\e[91m"
-    fortune stargate science startrek
-    echo
-}
-
-greeting
+if [[ -t 1 && -z $ZSH_EXECUTION_STRING ]] && (( $+commands[fortune] )); then
+  printf '\e[91m'
+  fortune stargate science startrek 2>/dev/null || fortune
+  printf '\e[0m\n'
+fi
 
 # Added by LM Studio CLI (lms)
-export PATH="$PATH:/home/robin/.lmstudio/bin"
+path+=("$HOME/.lmstudio/bin")
 # End of LM Studio CLI section
 

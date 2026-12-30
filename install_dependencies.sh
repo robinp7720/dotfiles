@@ -33,12 +33,27 @@ if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then
   packages+=(rust)
 fi
 
+omz="$HOME/.oh-my-zsh"
+suggestions="${ZSH_CUSTOM:-$omz/custom}/plugins/zsh-autosuggestions"
+
 case "${1:-}" in
   --check)
     pacman -T "${packages[@]}"
+    for file in "$omz/oh-my-zsh.sh" "$suggestions/zsh-autosuggestions.plugin.zsh"; do
+      if [[ ! -r "$file" ]]; then
+        echo "Missing $file" >&2
+        exit 1
+      fi
+    done
     ;;
   "")
     sudo pacman -S --needed "${packages[@]}"
+    if [[ ! -e "$omz" ]]; then
+      git clone --depth 1 https://github.com/ohmyzsh/ohmyzsh.git "$omz"
+    fi
+    if [[ -r "$omz/oh-my-zsh.sh" && ! -e "$suggestions" ]]; then
+      git clone --depth 1 https://github.com/zsh-users/zsh-autosuggestions.git "$suggestions"
+    fi
     ;;
   *)
     echo "Usage: $0 [--check]" >&2
