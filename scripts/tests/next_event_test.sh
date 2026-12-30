@@ -282,6 +282,75 @@ assert hours == [23, 24, 25], hours
 '
 }
 
+test_agenda_cache_supplies_next_event_and_retries_failures() {
+  local workdir="$1"
+  local json_output
+  mkdir -p "$workdir/bin" "$workdir/home"
+  cat >"$workdir/bin/gcalcli" <<'FAKE_GCALCLI'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$HOME/calls"
+[[ ! -e "$HOME/offline" ]] || exit 1
+printf 'start_date\tstart_time\tend_date\tend_time\tsummary\tlocation\n'
+printf '2027-01-03\t10:00\t2027-01-03\t11:00\tPast\tOffice\n'
+printf '2027-01-15\t08:10\t2027-01-15\t08:40\tReview\tHQ\n'
+FAKE_GCALCLI
+  chmod +x "$workdir/bin/gcalcli"
+  run_script "$workdir" gcalcli --agenda-json --from 2027-01-01 --to 2027-02-01 >/dev/null
+  touch "$workdir/home/offline"
+  json_output="$(run_script "$workdir" gcalcli --json)"
+  assert_json_field "$json_output" title Review
+  assert_json_field "$json_output" fetched_at 1800000000
+  [[ "$(wc -l < "$workdir/home/calls")" == 1 ]] || fail "calendar overlap launched a second backend"
+
+  # Forcing a cache miss simulates the next poll after the freshness window.
+  json_output="$(NEXT_EVENT_CACHE_TTL_SECS=0 run_script "$workdir" gcalcli --json)"
+  assert_json_bool "$json_output" healthy false
+  [[ ! -e "$workdir/cache/next-event/next_event.json" ]] || fail "failure was cached as an event"
+  rm "$workdir/home/offline"
+  json_output="$(NEXT_EVENT_CACHE_TTL_SECS=0 run_script "$workdir" gcalcli --json)"
+  assert_json_bool "$json_output" healthy true
+  [[ "$(wc -l < "$workdir/home/calls")" == 3 ]] || fail "backend did not recover"
+}
+
+test_large_agenda_uses_in_process_dates() {
+  local workdir="$1"
+  mkdir -p "$workdir/bin" "$workdir/home"
+  cat >"$workdir/bin/date" <<'FAKE_DATE'
+#!/usr/bin/env bash
+echo date >>"$HOME/date.log"
+exit 99
+FAKE_DATE
+  cat >"$workdir/bin/gcalcli" <<'FAKE_GCALCLI'
+#!/usr/bin/env bash
+printf 'start_date\tstart_time\tend_date\tend_time\tsummary\tlocation\tcalendar\tid\n'
+for i in {1..3000}; do
+  printf '2027-01-15\t08:10\t2027-01-15\t\tLarge agenda item\tRoom 2\tWork\t%s\n' "$i"
+done
+FAKE_GCALCLI
+  cat >"$workdir/bin/khal" <<'FAKE_KHAL'
+#!/usr/bin/env bash
+printf '2027-03-28 00:00\t2027-03-29 00:00\tdst\tSpring\tHall\n'
+printf '2027-10-31T02:30:00+02:00\t2027-10-31T02:30:00+01:00\tfold\tAutumn\tOffice\n'
+printf '31.10.2027 19:45\t31.10.2027 20:45\tdotted\tEvening\tHall\n'
+FAKE_KHAL
+  chmod +x "$workdir/bin/date" "$workdir/bin/gcalcli" "$workdir/bin/khal"
+  run_script "$workdir" gcalcli --agenda-json --from 2027-01-01 --to 2027-02-01 |
+    python3 -c '
+import json, sys
+events = json.load(sys.stdin)["events"]
+assert len(events) == 3000
+assert all(e["end_epoch"] == e["start_epoch"] for e in events)
+'
+  TZ=Europe/Berlin run_script "$workdir" khal --agenda-json --from 2027-03-01 --to 2027-11-02 |
+    python3 -c '
+import json, sys
+events = json.load(sys.stdin)["events"]
+assert [e["all_day"] for e in events] == [True, False, False]
+assert [e["end_epoch"] - e["start_epoch"] for e in events] == [23*3600, 3600, 3600]
+'
+  [[ ! -e "$workdir/home/date.log" ]] || fail "date utility was launched while parsing"
+}
+
 test_agenda_json_returns_sorted_deduplicated_events() {
   local workdir="$1"
   local json_output cache_file
@@ -345,6 +414,8 @@ main() {
     agenda-json)
       test_agenda_json_returns_sorted_deduplicated_events "$tmpdir/agenda-json"
       test_agenda_all_day_ends_at_local_midnight "$tmpdir/agenda-dst"
+      test_large_agenda_uses_in_process_dates "$tmpdir/agenda-large"
+      test_agenda_cache_supplies_next_event_and_retries_failures "$tmpdir/agenda-cache"
       ;;
     cache-prune)
       test_old_cache_files_are_pruned "$tmpdir/cache-prune"
@@ -358,6 +429,8 @@ main() {
       test_control_characters_are_serialized_by_python_json "$tmpdir/control-characters"
       test_agenda_json_returns_sorted_deduplicated_events "$tmpdir/agenda-json"
       test_agenda_all_day_ends_at_local_midnight "$tmpdir/agenda-dst"
+      test_large_agenda_uses_in_process_dates "$tmpdir/agenda-large"
+      test_agenda_cache_supplies_next_event_and_retries_failures "$tmpdir/agenda-cache"
       test_old_cache_files_are_pruned "$tmpdir/cache-prune"
       ;;
     *)
