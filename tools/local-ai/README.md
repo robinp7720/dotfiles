@@ -18,7 +18,7 @@ first 128 tokens of a query are used. A score below 0.25 is filtered out.
 ```bash
 local-ai transcribe recording.wav
 local-ai search "Tierarzt für meinen Hund"
-local-ai index
+localsearch search --semantic --detailed "travel receipts"
 local-ai chat "Explain the difference between suspend and hibernate"
 local-ai benchmark --seconds 12
 ```
@@ -40,8 +40,8 @@ curl -s http://127.0.0.1:8765/v1/chat/completions \
 Auto selection tries NPU for Whisper and MiniLM, GPU then NPU for Qwen,
 and falls back to CPU if unavailable at load time. Force a particular
 device with `LOCAL_AI_DEVICE=NPU local-ai chat "Hello"`. Model compilation
-on the first run can take several seconds. The CLI starts a new process for
-each query. The timer only loads MiniLM when document contents change.
+on the first run can take several seconds. MiniLM stays loaded in the
+LocalSearch daemon. Its device selection is independent of LOCAL_AI_DEVICE.
 
 ## Setup
 
@@ -50,7 +50,8 @@ installed, run the following. Omit the group change if already in render.
 Log out and back in after joining the group.
 
 ```bash
-sudo pacman -S --needed python python-gobject localsearch tinysparql sqlite \
+sudo pacman -S --needed python localsearch tinysparql glib2-devel meson ninja base-devel \
+  openvino openvino-intel-npu-plugin json-glib gobject-introspection \
   pipewire ffmpeg wtype libnotify alsa-utils intel-npu-driver intel-npu-compiler \
   intel-compute-runtime
 sudo usermod -aG render "$USER"
@@ -58,7 +59,7 @@ sudo usermod -aG render "$USER"
 
 ```bash
 cd ~/.dotfiles
-git submodule update --init tools/launcher
+git submodule update --init tools/launcher tools/localsearch
 cargo build --release --locked --manifest-path tools/launcher/Cargo.toml --bin Luma
 tools/local-ai/install.sh
 ```
@@ -66,31 +67,48 @@ tools/local-ai/install.sh
 Restart an older Luma background process or log back in to load the
 updated provider. The installer builds the Rust CLI, links it into
 `~/.local/bin`, installs OpenVINO GenAI in a private environment, downloads
-pinned model revisions from Hugging Face and enables a user timer. Runtime
+pinned model revisions from Hugging Face and installs the LocalSearch fork. Runtime
 inference uses local files. The models occupy about 1.1 GiB under
 `~/.local/share/local-ai`. Compiled models under its `cache` directory use
 additional space and can be regenerated. Rerun the installer if the checkout moves.
 
-## Index and privacy
+## Native LocalSearch integration
+
+The [fork](../localsearch) is pinned to GNOME LocalSearch 3.12.0 plus the
+semantic search changes. The user service runs the custom indexer with
+the Arch package's extractor and TinySPARQL. Keep those versions compatible.
+Run `tools/local-ai/install_localsearch.sh` to rebuild and test the fork
+after an upgrade. It runs its integration test on an isolated bus and store.
 
 `localsearch index` shows the indexed directories. Only local files with
-extracted text are eligible. Scans without OCR and unsupported formats
-won't match. Every ten minutes the timer reads the LocalSearch graph via
-TinySPARQL, re-embeds changed documents and removes missing entries. Failed
-refreshes roll back. The separate SQLite cache contains paths, content
-digests and embeddings. Treat it as sensitive. The default directory is
-`~/.cache/local-ai`. LocalSearch retains its own original index. Luma's
-normal file history settings still apply.
+extracted text in the main Documents graph are eligible. Scans without OCR
+and unsupported formats won't match. The daemon builds a vector index in
+memory at startup and updates it on TinySPARQL notifications. Queries may
+return partial results while it warms up. Luma's `semantic:` prefix calls
+the daemon over D-Bus. `local-ai search` delegates to `localsearch search
+--semantic`. Normal keyword searches, including other clients' SPARQL
+queries, retain their original semantics. Luma's file history settings apply.
+
+The older timer and SQLite helper are retired. If upgrading, the obsolete
+`~/.cache/local-ai/multilingual-minilm-v1.sqlite` can be removed. It
+contains paths and embeddings.
 
 ```bash
 localsearch status
-systemctl --user status local-ai-index.timer
-journalctl --user -u local-ai-index.service -n 15
-systemctl --user disable --now local-ai-index.timer
+journalctl --user -u localsearch-3.service -n 15
+localsearch search --semantic --limit 5 "travel receipts"
 ```
 
-The last command stops scheduled refreshes. Run
-`systemctl --user enable --now local-ai-index.timer` to restore them.
+To switch back to the packaged service and CLI, remove only these two
+installer-managed entries and restart the service. This disables the
+semantic prefix and leaves the original TinySPARQL database intact.
+
+```bash
+unlink ~/.config/systemd/user/localsearch-3.service.d/50-semantic.conf
+unlink ~/.local/bin/localsearch
+systemctl --user daemon-reload
+systemctl --user restart localsearch-3.service
+```
 
 ## Measurements on the OmniBook Ultra 14
 

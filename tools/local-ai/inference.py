@@ -1,5 +1,4 @@
 """Small bindings to the OpenVINO Python APIs, shared by CLI and benchmarks."""
-import json
 import os
 import subprocess
 import sys
@@ -118,10 +117,6 @@ def benchmark(seconds):
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["embed"]:
-            embed = pipeline("search")
-            for line in sys.stdin:
-                print(json.dumps(embed(json.loads(line)), allow_nan=False), flush=True)
         case ["dictate"]:
             audio = np.frombuffer(sys.stdin.buffer.read(), dtype="<i2").astype(np.float32) / 32768
             print(pipeline("voice")(audio))

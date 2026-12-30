@@ -21,3 +21,7 @@
 [submodule "tools/zeitgeist-datasources"]
 	path = tools/zeitgeist-datasources
 	url = https://gitlab.freedesktop.org/zeitgeist/zeitgeist-datasources.git
+[submodule "localsearch"]
+	path = tools/localsearch
+	url = ../localsearch.git
+	branch = npu
