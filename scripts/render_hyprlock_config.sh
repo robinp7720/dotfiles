@@ -93,16 +93,20 @@ mkdir -p "$(dirname "$DESTINATION")"
 temp_config="$(mktemp "$(dirname "$DESTINATION")/.hyprlock.XXXXXX")"
 trap 'rm -f "$temp_config"' EXIT
 
-edits=(-e "s|^[[:space:]]*monitor = # @dashboard-monitor@$|    monitor = $FOCUSED_OUTPUT|")
+edits=()
 if (( face )); then
   # Password-only PAM is the same login stack included by the stock service.
   printf 'auth {\n    pam:module = login\n    face:enabled = true\n}\n' > "$temp_config"
   edits+=(
     -e 's|^    hide_cursor = true$|    hide_cursor = false|'
-    -e 's|^    text = .* # @face-icon@$|    text = $FACEICON|'
-    -e 's|^    text = .* # @face-status@$|    text = $FACESTATUS\n    onclick = face:toggle|'
+    -e 's/^# face-only //'
+    -e '/ # @stock-only@$/d'
   )
+else
+  edits+=(-e '/^# face-only /d' -e 's/ # @stock-only@$//')
 fi
+
+edits+=(-e "s|^[[:space:]]*monitor = # @dashboard-monitor@$|    monitor = $FOCUSED_OUTPUT|")
 sed "${edits[@]}" "$TEMPLATE" >> "$temp_config"
 chmod 600 "$temp_config"
 mv "$temp_config" "$DESTINATION"

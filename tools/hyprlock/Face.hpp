@@ -13,6 +13,7 @@ class CFace {
     void        password();
     bool        enabled() const;
     bool        scanning() const;
+    bool        showInput() const;
     std::string status() const;
     std::string icon() const;
 

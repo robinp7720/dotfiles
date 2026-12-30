@@ -169,19 +169,33 @@ void CFace::tick() {
     g_pHyprlock->addTimer(std::chrono::milliseconds(scanning() ? 60 : 220), [](auto, auto) { g_face.tick(); }, nullptr);
 }
 
+// The input and the face icon occupy the same slot. Decide at draw time so
+// the first keystroke never has to wait for an asynchronous label update.
+bool CFace::showInput() const {
+    return !scanning() && (g_pHyprlock->getPasswordBufferLen() || g_pAuth->checkWaiting() || g_pAuth->m_bDisplayFailText || !g_pAuth->canScan());
+}
+
 std::string CFace::status() const {
     if (scanning())
-        return "Looking for you…\n<small>Use password</small>";
-    if (g_pHyprlock->getPasswordBufferLen() || g_pAuth->checkWaiting())
-        return "Password";
+        return "<b>Looking for you…</b>\n<small>Use password</small>";
+    if (g_pAuth->m_bDisplayFailText)
+        return "Try again";
+    if (g_pAuth->checkWaiting())
+        return "Verifying password";
+    if (g_pHyprlock->getPasswordBufferLen())
+        return g_pHyprlock->m_bCapsLock ? "<b>Caps Lock is on</b>\n<small>Press Enter to unlock</small>" : "<b>Press Enter to unlock</b>\n<small>Esc to clear</small>";
+    if (!g_pAuth->canScan())
+        return "Press Enter to continue";
+    if (g_pHyprlock->m_bCapsLock)
+        return "<b>Caps Lock is on</b>\n<small>Enter for face unlock</small>";
     if (m_state == State::RETRY)
-        return "Face scan ended\n<small>Try again with Enter</small>";
-    return "Press Enter for face unlock";
+        return "<b>Face scan ended</b>\n<small>Press Enter to retry</small>";
+    return "<b>Press Enter for face unlock</b>\n<small>or start typing</small>";
 }
 
 std::string CFace::icon() const {
     if (!scanning())
-        return "󰍁";
+        return m_state == State::RETRY ? "󰑓" : "󰱻";
     const auto PHASE = (millis(CLOCK_MONOTONIC) / 120) % 12;
     const auto ALPHA = 100 - 6 * std::abs(6 - PHASE);
     return "<span alpha=\"" + std::to_string(ALPHA) + "%\">󰱻</span>";

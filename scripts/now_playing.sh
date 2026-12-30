@@ -8,6 +8,7 @@ set -euo pipefail
 
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hyprlock"
 OUT="$CACHE_DIR/album.jpg"
+MEDIA="$CACHE_DIR/media"
 mkdir -p "$CACHE_DIR"
 
 output_mode="text"
@@ -165,13 +166,13 @@ decode_uri_path() {
 
 # Nothing to show
 if [[ -z "$chosen_title" ]]; then
-  rm -f "$OUT"
+  rm -f "$OUT" "$MEDIA"
   exit 0
 fi
 
 # Treat Stopped as no output to avoid stale info
 if [[ "$chosen_status" == "Stopped" ]]; then
-  rm -f "$OUT"
+  rm -f "$OUT" "$MEDIA"
   exit 0
 fi
 
@@ -184,6 +185,8 @@ if [[ -n "$action_mode" ]]; then
   exit 0
 fi
 
+# Only cache presence for the lock screen transport buttons, never the title.
+[[ -e "$MEDIA" ]] || : > "$MEDIA"
 update_art "$chosen_status" "$chosen_art_url"
 
 icon="🎵"

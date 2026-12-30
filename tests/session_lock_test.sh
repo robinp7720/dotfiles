@@ -110,6 +110,9 @@ test_runtime_renderer() {
       --output DP-5 \
       --destination "$rendered" >/dev/null
   assert_contains "$rendered" 'monitor = DP-5'
+  assert_contains "$rendered" 'text = Press Enter to unlock'
+  assert_contains "$rendered" 'swap_font_color = false'
+  assert_contains "$rendered" 'placeholder_text = $PAMPROMPT'
   [[ "$(grep -Fc 'monitor = DP-5' "$rendered")" -eq 11 ]] ||
     fail "renderer did not target every dashboard widget"
   [[ "$(stat -c %a "$rendered")" == "600" ]] || fail "runtime config is not user-only"
@@ -123,10 +126,15 @@ test_runtime_renderer() {
   assert_contains "$rendered" 'face:enabled = true'
   assert_contains "$rendered" 'text = $FACEICON'
   assert_contains "$rendered" 'text = $FACESTATUS'
+  assert_contains "$rendered" 'swap_font_color = true'
+  assert_contains "$rendered" 'fail_color = $lock_error'
+  if grep -Fq 'swap_font_color = false' "$rendered"; then fail 'stock colors leaked into face config'; fi
   assert_contains "$rendered" 'onclick = face:toggle'
   assert_contains "$rendered" 'hide_cursor = false'
   assert_contains "$rendered" 'ignore_empty_input = true'
-  [[ "$(grep -Fc 'monitor = DP-5' "$rendered")" -eq 11 ]] ||
+  [[ "$(grep -Fc 'position = 0, -12%' "$rendered")" -eq 2 ]] ||
+    fail "face icon and password dots must share a position"
+  [[ "$(grep -Fc 'monitor = DP-5' "$rendered")" -eq 12 ]] ||
     fail "face unlock widgets did not stay on the focused output"
 
   PATH="$bin_dir:/usr/bin:/bin" \
@@ -279,6 +287,10 @@ test_compositor_dpms_and_context() {
     fail 'idle and wake actions must leave brightness to Wluma'
   fi
 
+  local summary timer indicators
+  indicators="$(VIGIL_BIN="$bin_dir/vigil" "$ROOT_DIR/scripts/lockscreen_context.sh" indicators)"
+  [[ "$indicators" == '󰂚 2'* && "$indicators" != *lab* && "$indicators" != *Performance* ]] ||
+    fail "unexpected lockscreen indicators: $indicators"
   summary="$(VIGIL_BIN="$bin_dir/vigil" "$ROOT_DIR/scripts/lockscreen_context.sh" summary)"
   timer="$(VIGIL_BIN="$bin_dir/vigil" "$ROOT_DIR/scripts/lockscreen_context.sh" timer)"
   [[ "$summary" == 'Ethernet &amp; lab  ·  Performance  ·  2 unread' ]] ||

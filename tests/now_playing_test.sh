@@ -61,6 +61,7 @@ FAKE_PLAYERCTL
     "$SCRIPT_UNDER_TEST" --quiet
 
   [[ -f "$cached_art" ]] || fail "URL-encoded local album art was not cached"
+  [[ -f "${cached_art%/*}/media" ]] || fail "playing track has no transport controls"
   cmp -s "$source_art" "$cached_art" || fail "cached album art differs from the source"
 }
 
@@ -135,9 +136,20 @@ FAKE_VIGIL
     "$SCRIPT_UNDER_TEST" --next
   [[ "$(cat "$workdir/vigil.log" 2>/dev/null)" == "next" ]] \
     || fail "media keys did not go through Vigil"
+
+  local marker="$workdir/home/.cache/hyprlock/media"
+  [[ -f "$marker" && ! -s "$marker" ]] || fail "expected an empty marker for a paused track"
+  sed -i 's/"Paused"/"Stopped"/' "$fake_bin/vigil"
+  HOME="$workdir/home" PATH="$fake_bin:$PATH" "$SCRIPT_UNDER_TEST" --quiet
+  [[ ! -e "$marker" ]] || fail "controls stayed visible after playback stopped"
+  touch "$marker"
+  sed -i 's/"Stopped"/"Playing"/; s/Shown | Title//g' "$fake_bin/vigil"
+  HOME="$workdir/home" PATH="$fake_bin:$PATH" "$SCRIPT_UNDER_TEST" --quiet
+  [[ ! -e "$marker" ]] || fail "controls stayed visible with no title"
 }
 
 main() {
+  unset XDG_CACHE_HOME
   local tmpdir
   tmpdir="$(mktemp -d)"
   trap "rm -rf '$tmpdir'" EXIT

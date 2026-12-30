@@ -7,9 +7,9 @@ mode="${1:-summary}"
 VIGIL_BIN="${VIGIL_BIN-$(command -v vigil || true)}"
 
 case "$mode" in
-  summary|timer) ;;
+  summary|timer|indicators) ;;
   *)
-    printf 'Usage: %s {summary|timer}\n' "$0" >&2
+    printf 'Usage: %s {summary|timer|indicators}\n' "$0" >&2
     exit 2
     ;;
 esac
@@ -22,6 +22,7 @@ LOCKSCREEN_SNAPSHOT="$snapshot" python3 - "$mode" <<'PY'
 import html
 import json
 import os
+from pathlib import Path
 import sys
 
 try:
@@ -43,6 +44,26 @@ parts = []
 network = snapshot.get("network_label")
 power = snapshot.get("power_label")
 unread = snapshot.get("unread_notifications")
+if mode == "indicators":
+    # Keep network names and notification contents off the lock screen.
+    if isinstance(unread, int) and unread > 0:
+        parts.append(f"󰂚 {unread}")
+    if network in ("Offline", "Connecting"):
+        parts.append(network)
+    elif network and network != "Network unavailable":
+        try:
+            wifi = any(p.read_text().strip() == "up" for p in Path("/sys/class/net").glob("wl*/operstate"))
+        except OSError:
+            wifi = False
+        parts.append("󰖩" if wifi else "󰈀")
+    if isinstance(power, str) and power.startswith("Battery "):
+        percent = power.removeprefix("Battery ").partition(" ")[0]
+        if percent.endswith("%") and percent[:-1].isdigit():
+            battery = "󰂄" if "Charging" in power else "󰁹"
+            parts.append(f"{percent} {battery}")
+    print("    ".join(parts))
+    raise SystemExit(0)
+
 if isinstance(network, str) and network:
     parts.append(html.escape(network))
 if isinstance(power, str) and power:

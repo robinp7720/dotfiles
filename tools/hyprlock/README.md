@@ -3,7 +3,8 @@
 This is a local fork of [Hyprlock v0.9.8](https://github.com/hyprwm/hyprlock/tree/v0.9.8).
 The build checks out a pinned revision and applies the integration patch and
 `Face.cpp` in a temporary directory. Rebuild with `tools/hyprlock/build.sh`
-after a Hyprland library ABI change. Keep the system Hyprlock installed.
+after a Hyprland library ABI change or an update to the patch or Face sources.
+Rebuilding requires no root privileges. Keep the system Hyprlock installed.
 
 ## Enable on the Howdy laptop
 
@@ -22,6 +23,9 @@ Normal dotfiles setup does not enroll anyone or install authentication policy.
 
 ## Behavior
 
+- Quiet shows the clock on every output. On the focused output, typing
+  replaces the face icon with password dots. Escape clears the dots.
+  The footer shows calendar, timer and media information when available.
 - Super+L starts locked with the camera off. Enter with no text or a click
   on the prompt starts a scan. Enter after a timeout retries.
 - Hypridle's display-on and resume hooks request a scan via SIGURG, scoped to

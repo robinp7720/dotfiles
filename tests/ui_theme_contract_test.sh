@@ -56,18 +56,22 @@ assert_contains matugen/templates/hyprlock-colors.conf \
 
 assert_contains matugen/templates/luma.css \
   'font-family: "Cantarell", sans-serif;'
-assert_count hypr/hyprlock.conf 11 \
+assert_count hypr/hyprlock.conf 12 \
   'font_family = Cantarell'
+assert_contains hypr/hyprlock.conf 'font_family = Cantarell Light'
+assert_contains hypr/hyprlock.conf 'text = $TIME'
+assert_contains hypr/hyprlock.conf 'outline_thickness = 0'
+assert_contains hypr/hyprlock.conf 'inner_color = rgba(00000000)'
 assert_contains hypr/hyprlock.conf \
   'font_family = Cantarell ExtraBold'
-assert_count hypr/hyprlock.conf 11 \
+assert_count hypr/hyprlock.conf 12 \
   'monitor = # @dashboard-monitor@'
 assert_not_contains hypr/hyprlock.conf \
   'shape {'
 assert_contains hypr/hyprlock.conf \
   'text = cmd[update:1000] ~/.dotfiles/scripts/lockscreen_context.sh timer'
 assert_contains hypr/hyprlock.conf \
-  'text = cmd[update:5000] ~/.dotfiles/scripts/lockscreen_context.sh summary'
+  'text = cmd[update:5000] ~/.dotfiles/scripts/lockscreen_context.sh indicators'
 assert_contains hypr/hyprlock.conf \
   'onclick = ~/.dotfiles/scripts/now_playing.sh --toggle'
 assert_contains tools/greeter/src/style.css \
