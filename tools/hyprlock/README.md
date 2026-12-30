@@ -26,6 +26,11 @@ Normal dotfiles setup does not enroll anyone or install authentication policy.
 - Quiet shows the clock on every output. On the focused output, typing
   replaces the face icon with password dots. Escape clears the dots.
   The footer shows calendar, timer and media information when available.
+- The fork scales fonts, offsets, input height and artwork together on each
+  output. It uses the geometric mean of the compositor scale and the short
+  screen edge relative to 1080 pixels. The short edge stays between 900 and
+  1440 layout units. Percentages such as input width use the viewport directly.
+  Stock Hyprlock uses the template's base dimensions.
 - Super+L starts locked with the camera off. Enter with no text or a click
   on the prompt starts a scan. Enter after a timeout retries.
 - Hypridle's display-on and resume hooks request a scan via SIGURG, scoped to

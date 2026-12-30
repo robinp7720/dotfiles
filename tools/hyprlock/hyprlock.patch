@@ -108,6 +108,24 @@ index 4a24c44..c59c834 100644
      bool                  m_bBlockInput = false;
 
      std::string           m_sPamModule = "";
+diff --git a/src/config/ConfigDataValues.hpp b/src/config/ConfigDataValues.hpp
+index 7d10017..2349ad5 100644
+--- a/src/config/ConfigDataValues.hpp
++++ b/src/config/ConfigDataValues.hpp
+@@ -45,10 +45,10 @@ class CLayoutValueData : public ICustomConfigValueData {
+         return P;
+     }
+
+-    Hyprutils::Math::Vector2D getAbsolute(const Hyprutils::Math::Vector2D& viewport) {
++    Hyprutils::Math::Vector2D getAbsolute(const Hyprutils::Math::Vector2D& viewport, double scale = 1.0) {
+         return {
+-            (m_sIsRelative.x ? (m_vValues.x / 100) * viewport.x : m_vValues.x),
+-            (m_sIsRelative.y ? (m_vValues.y / 100) * viewport.y : m_vValues.y),
++            (m_sIsRelative.x ? (m_vValues.x / 100) * viewport.x : m_vValues.x * scale),
++            (m_sIsRelative.y ? (m_vValues.y / 100) * viewport.y : m_vValues.y * scale),
+         };
+     }
+
 diff --git a/src/config/ConfigManager.cpp b/src/config/ConfigManager.cpp
 index eafa8e1..28cc1e2 100644
 --- a/src/config/ConfigManager.cpp
@@ -120,6 +138,47 @@ index eafa8e1..28cc1e2 100644
      m_config.addConfigValue("auth:pam:enabled", Hyprlang::INT{1});
      m_config.addConfigValue("auth:pam:module", Hyprlang::STRING{"hyprlock"});
      m_config.addConfigValue("auth:fingerprint:enabled", Hyprlang::INT{0});
+diff --git a/src/core/Output.cpp b/src/core/Output.cpp
+index 509cae1..6969145 100644
+--- a/src/core/Output.cpp
++++ b/src/core/Output.cpp
+@@ -1,6 +1,9 @@
+ #include "Output.hpp"
++#include "../auth/Face.hpp"
+ #include "../helpers/Log.hpp"
+ #include "hyprlock.hpp"
++#include <algorithm>
++#include <cmath>
+
+ void COutput::create(WP<COutput> pSelf, SP<CCWlOutput> pWlOutput, uint32_t _name) {
+     m_ID       = _name;
+@@ -62,3 +65,16 @@ void COutput::createSessionLockSurface() {
+ Vector2D COutput::getViewport() const {
+     return (m_sessionLockSurface) ? m_sessionLockSurface->size : size;
+ }
++
++double COutput::getLayoutScale() const {
++    if (!g_face.enabled() || !m_sessionLockSurface || m_sessionLockSurface->logicalSize.y <= 0)
++        return 1.0;
++
++    // Balance the compositor's preferred text size with available space.
++    // The short edge keeps the same proportions when a monitor is rotated.
++    const auto   PIXELS  = getViewport();
++    const double SHORT   = std::min(PIXELS.x, PIXELS.y);
++    const double DENSITY = PIXELS.y / m_sessionLockSurface->logicalSize.y;
++    // Keep 900–1440 layout units on the short edge across compact and 4K screens.
++    return std::clamp(std::sqrt(DENSITY * SHORT / 1080.0), SHORT / 1440.0, SHORT / 900.0);
++}
+diff --git a/src/core/Output.hpp b/src/core/Output.hpp
+index e9edd03..dfaef96 100644
+--- a/src/core/Output.hpp
++++ b/src/core/Output.hpp
+@@ -30,4 +30,5 @@ class COutput {
+     void                    createSessionLockSurface();
+
+     Vector2D                getViewport() const;
++    double                  getLayoutScale() const;
+ };
 diff --git a/src/core/hyprlock.cpp b/src/core/hyprlock.cpp
 index 27b5351..b57cad2 100644
 --- a/src/core/hyprlock.cpp
@@ -214,6 +273,48 @@ index 0c84038..5e8fb97 100644
      std::vector<const char*>        args(argv, argv + argc);
 
      Hyprutils::CLI::CArgumentParser argParser(args);
+diff --git a/src/renderer/AsyncResourceManager.cpp b/src/renderer/AsyncResourceManager.cpp
+index 8d76512..f214dd4 100644
+--- a/src/renderer/AsyncResourceManager.cpp
++++ b/src/renderer/AsyncResourceManager.cpp
+@@ -21,13 +21,14 @@ static inline ResourceID scopeResourceID(uint8_t scope, size_t in) {
+ }
+
+ ResourceID CAsyncResourceManager::resourceIDForTextRequest(const CTextResource::STextResourceData& s) {
+-    // TODO: Currently ignores the font string and resulting distribution is probably not perfect.
+-    const auto H1 = std::hash<std::string>{}(s.text);
+-    const auto H2 = std::hash<double>{}(s.color.asRgb().r);
+-    const auto H3 = std::hash<double>{}(s.color.asRgb().g) + s.fontSize;
+-    const auto H4 = std::hash<double>{}(s.color.asRgb().b) + s.align;
+-
+-    return scopeResourceID(1, H1 ^ (H2 << 1) ^ (H3 << 2) ^ (H4 << 3));
++    // Keep typography and truncation in the key across fractional scale changes.
++    // scopeResourceID reserves the lowest four bits, so shift integer fields past them.
++    const auto RGB    = s.color.asRgb();
++    const auto BOX    = s.maxSize.value_or(Vector2D{});
++    const auto TEXT   = std::hash<std::string>{}(s.text) ^ (std::hash<std::string>{}(s.font) << 1);
++    const auto COLOR  = std::hash<double>{}(RGB.r) ^ (std::hash<double>{}(RGB.g) << 1) ^ (std::hash<double>{}(RGB.b) << 2);
++    const auto LAYOUT = (s.fontSize << 4) ^ (size_t(s.align) << 20) ^ std::hash<double>{}(BOX.x) ^ (std::hash<double>{}(BOX.y) << 1);
++    return scopeResourceID(1, TEXT ^ COLOR ^ LAYOUT);
+ }
+
+ ResourceID CAsyncResourceManager::resourceIDForTextCmdRequest(const CTextResource::STextResourceData& s, size_t revision) {
+@@ -225,8 +226,14 @@ void CAsyncResourceManager::unloadById(ResourceID id) {
+
+ bool CAsyncResourceManager::request(ResourceID id, const AWP<IWidget>& widget) {
+     if (!m_assets.contains(id)) {
+-        // New asset!!
+         m_assets.emplace(id, SPreloadedTexture{.texture = nullptr, .refs = 1});
++        // A scale change can rebuild a widget while its previous request is still rendering.
++        std::lock_guard lock(m_resourcesMutex);
++        if (auto it = m_resources.find(id); it != m_resources.end()) {
++            if (widget)
++                it->second.second.emplace_back(widget);
++            return true;
++        }
+         return false;
+     }
+
 diff --git a/src/renderer/widgets/IWidget.cpp b/src/renderer/widgets/IWidget.cpp
 index 45a9c08..6745ea0 100644
 --- a/src/renderer/widgets/IWidget.cpp
@@ -237,8 +338,56 @@ index 45a9c08..6745ea0 100644
      if (in.contains("$PAMPROMPT")) {
          const auto PROMPT = g_pAuth->getPrompt(AUTH_IMPL_PAM);
          replaceInString(in, "$PAMPROMPT", PROMPT.value_or(""));
+diff --git a/src/renderer/widgets/Image.cpp b/src/renderer/widgets/Image.cpp
+index 23a65db..dfc6ba7 100644
+--- a/src/renderer/widgets/Image.cpp
++++ b/src/renderer/widgets/Image.cpp
+@@ -81,14 +81,19 @@ void CImage::configure(const std::unordered_map<std::string, std::any>& props, c
+     viewport   = pOutput->getViewport();
+     stringPort = pOutput->stringPort;
+
++    const double SCALE = pOutput->getLayoutScale();
+     shadow.configure(m_self, props, viewport);
+
+     try {
+         size      = std::any_cast<Hyprlang::INT>(props.at("size"));
+         rounding  = std::any_cast<Hyprlang::INT>(props.at("rounding"));
+         border    = std::any_cast<Hyprlang::INT>(props.at("border_size"));
++        size      = std::round(size * SCALE);
++        if (rounding > 0)
++            rounding = std::round(rounding * SCALE);
++        border *= SCALE;
+         color     = *CGradientValueData::fromAnyPv(props.at("border_color"));
+-        configPos = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport);
++        configPos = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport, SCALE);
+         halign    = std::any_cast<Hyprlang::STRING>(props.at("halign"));
+         valign    = std::any_cast<Hyprlang::STRING>(props.at("valign"));
+         angle     = std::any_cast<Hyprlang::FLOAT>(props.at("rotate"));
+@@ -162,8 +167,10 @@ bool CImage::draw(const SRenderData& data) {
+         // image with borders offset, with extra pixel for anti-aliasing when rotated
+         CBox texbox = {angle == 0 ? IMAGEPOS : IMAGEPOS + Vector2D{1.0, 1.0}, TEXSIZE};
+
+-        texbox.w *= std::max(SCALEX, SCALEY);
+-        texbox.h *= std::max(SCALEX, SCALEY);
++        // Fit wide thumbnails inside the square reserved next to the title.
++        const auto FIT = std::min(SCALEX, SCALEY);
++        texbox.w *= FIT;
++        texbox.h *= FIT;
+
+         // plus borders if any
+         CBox borderBox = {angle == 0 ? BORDERPOS : BORDERPOS + Vector2D{1.0, 1.0}, texbox.size() + IMAGEPOS * 2.0};
+@@ -197,7 +204,8 @@ bool CImage::draw(const SRenderData& data) {
+
+     shadow.draw(data);
+
+-    pos = posFromHVAlign(viewport, tex->m_vSize, configPos, halign, valign, angle);
++    const Vector2D SLOT = {size + 2.0 * border, size + 2.0 * border};
++    pos = posFromHVAlign(viewport, SLOT, configPos, halign, valign, angle) + (SLOT - tex->m_vSize) / 2.0;
+
+     texbox.x = pos.x;
+     texbox.y = pos.y;
 diff --git a/src/renderer/widgets/Label.cpp b/src/renderer/widgets/Label.cpp
-index bdc7dd8..17c5800 100644
+index bdc7dd8..f6b8209 100644
 --- a/src/renderer/widgets/Label.cpp
 +++ b/src/renderer/widgets/Label.cpp
 @@ -1,3 +1,4 @@
@@ -256,14 +405,26 @@ index bdc7dd8..17c5800 100644
 
      if (label.updateEveryMs != 0)
          labelTimer = g_pHyprlock->addTimer(std::chrono::milliseconds((int)label.updateEveryMs), [REF = m_self](auto, auto) { onTimer(REF); }, this, label.allowForceUpdate);
-@@ -83,11 +87,21 @@ void CLabel::configure(const std::unordered_map<std::string, std::any>& props, c
-         CHyprColor  labelColor = std::any_cast<Hyprlang::INT>(props.at("color"));
-         int         fontSize   = std::any_cast<Hyprlang::INT>(props.at("font_size"));
+@@ -67,10 +71,11 @@ void CLabel::configure(const std::unordered_map<std::string, std::any>& props, c
+     outputStringPort = pOutput->stringPort;
+     viewport         = pOutput->getViewport();
 
-+        // Scale the clock, authentication and status labels with the output, within readable limits.
-+        if (g_face.enabled() && (valign == "top" || (halign == "center" && valign == "center")))
-+            fontSize = std::round(fontSize * std::clamp(viewport.y / 1080.0, 0.72, 1.65));
-+
++    const double SCALE = pOutput->getLayoutScale();
+     shadow.configure(m_self, props, viewport);
+
+     try {
+-        configPos      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport);
++        configPos      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport, SCALE);
+         labelPreFormat = std::any_cast<Hyprlang::STRING>(props.at("text"));
+         halign         = std::any_cast<Hyprlang::STRING>(props.at("halign"));
+         valign         = std::any_cast<Hyprlang::STRING>(props.at("valign"));
+@@ -81,13 +86,19 @@ void CLabel::configure(const std::unordered_map<std::string, std::any>& props, c
+         std::string textAlign  = std::any_cast<Hyprlang::STRING>(props.at("text_align"));
+         std::string fontFamily = std::any_cast<Hyprlang::STRING>(props.at("font_family"));
+         CHyprColor  labelColor = std::any_cast<Hyprlang::INT>(props.at("color"));
+-        int         fontSize   = std::any_cast<Hyprlang::INT>(props.at("font_size"));
++        const int   fontSize   = std::round(std::any_cast<Hyprlang::INT>(props.at("font_size")) * SCALE);
+
          label = formatString(labelPreFormat);
 
          request.text     = label.formatted;
@@ -271,14 +432,14 @@ index bdc7dd8..17c5800 100644
          request.fontSize = fontSize;
 +        // Reserve half the footer for each side, even with long calendar and media titles.
 +        if (g_face.enabled() && valign == "bottom" && label.cmd && onclickCommand.empty()) {
-+            request.maxSize   = Vector2D{std::max(120.0, viewport.x * 0.48 - std::abs(configPos.x)), fontSize * 2.0};
++            request.maxSize   = Vector2D{std::max(120.0 * SCALE, viewport.x * 0.48 - std::abs(configPos.x)), fontSize * 2.0};
 +            request.ellipsize = true;
 +            request.wrap      = false;
 +        }
          request.color    = labelColor.asRGB();
          m_alpha          = labelColor.a;
 
-@@ -128,6 +142,9 @@ void CLabel::reset() {
+@@ -128,6 +139,9 @@ void CLabel::reset() {
  }
 
  bool CLabel::draw(const SRenderData& data) {
@@ -288,7 +449,7 @@ index bdc7dd8..17c5800 100644
      if (!asset) {
          asset = g_asyncResourceManager->getAssetByID(resourceID);
 
-@@ -182,6 +199,10 @@ CBox CLabel::getBoundingBoxWl() const {
+@@ -182,6 +196,10 @@ CBox CLabel::getBoundingBoxWl() const {
  }
 
  void CLabel::onClick(uint32_t button, bool down, const Vector2D& pos) {
@@ -300,7 +461,7 @@ index bdc7dd8..17c5800 100644
          spawnAsync(onclickCommand);
  }
 diff --git a/src/renderer/widgets/PasswordInputField.cpp b/src/renderer/widgets/PasswordInputField.cpp
-index bd25f9c..beb79f9 100644
+index bd25f9c..f651043 100644
 --- a/src/renderer/widgets/PasswordInputField.cpp
 +++ b/src/renderer/widgets/PasswordInputField.cpp
 @@ -1,3 +1,4 @@
@@ -308,7 +469,22 @@ index bd25f9c..beb79f9 100644
  #include "PasswordInputField.hpp"
  #include "../AsyncResourceManager.hpp"
  #include "../Renderer.hpp"
-@@ -174,6 +175,12 @@ void CPasswordInputField::updateDots() {
+@@ -31,11 +32,12 @@ void CPasswordInputField::configure(const std::unordered_map<std::string, std::a
+     outputStringPort = pOutput->stringPort;
+     viewport         = pOutput->getViewport();
+
++    const double SCALE = pOutput->getLayoutScale();
+     shadow.configure(m_self, props, viewport);
+
+     try {
+-        pos                      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport);
+-        configSize               = CLayoutValueData::fromAnyPv(props.at("size"))->getAbsolute(viewport);
++        pos                      = CLayoutValueData::fromAnyPv(props.at("position"))->getAbsolute(viewport, SCALE);
++        configSize               = CLayoutValueData::fromAnyPv(props.at("size"))->getAbsolute(viewport, SCALE);
+         halign                   = std::any_cast<Hyprlang::STRING>(props.at("halign"));
+         valign                   = std::any_cast<Hyprlang::STRING>(props.at("valign"));
+         outThick                 = std::any_cast<Hyprlang::INT>(props.at("outline_thickness"));
+@@ -174,6 +176,12 @@ void CPasswordInputField::updateDots() {
  }
 
  bool CPasswordInputField::draw(const SRenderData& data) {
@@ -321,7 +497,7 @@ index bd25f9c..beb79f9 100644
      if (firstRender || redrawShadow) {
          firstRender  = false;
          redrawShadow = false;
-@@ -354,6 +361,6 @@ void CPasswordInputField::updatePlaceholder() {
+@@ -354,6 +362,6 @@ void CPasswordInputField::updatePlaceholder() {
          newText = formatString(configPlaceholderText).formatted;
 
      // if the text is unchanged we don't need to do anything, unless we are swapping font color

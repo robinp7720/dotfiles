@@ -62,8 +62,9 @@ assert_contains hypr/hyprlock.conf 'font_family = Cantarell Light'
 assert_contains hypr/hyprlock.conf 'text = $TIME'
 assert_contains hypr/hyprlock.conf 'outline_thickness = 0'
 assert_contains hypr/hyprlock.conf 'inner_color = rgba(00000000)'
-assert_contains hypr/hyprlock.conf \
-  'font_family = Cantarell ExtraBold'
+# The account, status, event, timer and track share a single text size.
+assert_count hypr/hyprlock.conf 5 'font_size = 16'
+assert_not_contains hypr/hyprlock.conf 'font_family = Cantarell ExtraBold'
 assert_count hypr/hyprlock.conf 12 \
   'monitor = # @dashboard-monitor@'
 assert_not_contains hypr/hyprlock.conf \

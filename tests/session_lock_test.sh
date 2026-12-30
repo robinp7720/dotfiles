@@ -132,8 +132,16 @@ test_runtime_renderer() {
   assert_contains "$rendered" 'onclick = face:toggle'
   assert_contains "$rendered" 'hide_cursor = false'
   assert_contains "$rendered" 'ignore_empty_input = true'
-  [[ "$(grep -Fc 'position = 0, -12%' "$rendered")" -eq 2 ]] ||
+  # Measure the actual widgets so other labels at the same offset can't mask a mismatch.
+  local icon_position input_position
+  icon_position="$(awk '/text = \$FACEICON/ {icon=1} icon && /position =/ {print $3, $4; exit}' "$rendered")"
+  input_position="$(awk '/^input-field \{/ {field=1} field && /position =/ {print $3, $4; exit}' "$rendered")"
+  [[ -n "$icon_position" && "$icon_position" == "$input_position" ]] ||
     fail "face icon and password dots must share a position"
+  if grep -Eq 'position = .*%' "$rendered"; then
+    fail "widget offsets must scale with the type, independently of the aspect ratio"
+  fi
+  assert_contains "$rendered" 'size = 52%, 64'
   [[ "$(grep -Fc 'monitor = DP-5' "$rendered")" -eq 12 ]] ||
     fail "face unlock widgets did not stay on the focused output"
 
