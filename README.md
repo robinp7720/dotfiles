@@ -279,6 +279,36 @@ vigil control-center close
 
 ### Cast a virtual monitor
 
+Open **Cast** in Vigil Quick Settings or press **Super+Shift+T**. Luma
+Controls also finds the page when you search for **AirPlay** or **Cast**.
+Only one session runs at a time. Reopen Cast to stop it before switching
+receivers.
+
+#### AirPlay
+
+Install [Doubletake 0.7](https://github.com/omarroth/doubletake/releases/tag/v0.7.0)
+(`doubletake-bin` on the AUR), `avahi` and `pinentry`. Enable
+`avahi-daemon.service`. Use the Linux GStreamer build with `gst-plugin-pipewire`,
+`gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly`, `gst-libav` and
+`libfdk-aac`. On Intel graphics install `gst-plugin-va` and
+`intel-media-driver` for DMA-BUF capture and hardware encoding.
+
+1. Enable AirPlay on the receiver and connect both devices to the same LAN.
+   Select the **AirPlay** entry in Cast. Only IPv4 receivers advertising
+   screen mirroring appear. Audio-only speakers are excluded.
+2. Accept any receiver prompt and enter its PIN or AirPlay password if asked.
+   Select **CAST-1** in the monitor picker on Hyprland, or choose a monitor
+   on Niri. Pairings are saved in `$XDG_CONFIG_HOME/vigil-cast/airplay.json`
+   (default `~/.config/vigil-cast/airplay.json`). The picker opens on every cast.
+3. For sound, select **doubletake** in Vigil's audio outputs. Reopen Cast
+   and choose **Stop casting** to end sharing and remove the virtual monitor.
+
+The helper reserves UDP ports 60000–60010 for AirPlay timing and audio.
+If a receiver needs inbound traffic, restrict access to that receiver's
+address. The helper leaves firewall rules unchanged.
+
+#### Miracast and Chromecast
+
 Install [GNOME Network Displays](https://aur.archlinux.org/packages/gnome-network-displays)
 0.99 (`gnome-network-displays` on the AUR). Build the
 [local helpers](tools/network-displays/README.md) with
@@ -287,8 +317,7 @@ audio cleanup fixes. Vigil uses the packaged daemon when the local build
 is absent.
 
 1. On the Philips 32PFS6908/12, choose **Sources → Screen Mirroring**.
-2. Open **Cast** in Vigil Quick Settings, search Luma Controls for **Cast**,
-   or press **Super+Shift+T**. Select **32PFS6908/12** under **Miracast**.
+2. In Cast, select **32PFS6908/12** under **Miracast**.
    The similarly named `PHILIPS_TV_` Chromecast entry lacks the receiver
    used for desktop video.
 3. Share **CAST-1** under **Monitors** in the screen picker and accept
@@ -309,7 +338,7 @@ Miracast uses Wi-Fi Direct and NetworkManager's temporary peer connection
 in the permanent `P2P-WiFi-Display` firewalld zone. The regular Wi-Fi
 connection stays in its own zone.
 
-Chromecast discovery uses Avahi and mDNS. The optional
+AirPlay and Chromecast discovery use Avahi and mDNS. The optional
 [NetworkManager dispatcher](networkmanager/wifi_mdns.sh) assigns the
 existing `public-mdns` zone to Wi-Fi client profiles using the public or
 default zone when they connect. It preserves custom zones. This machine's

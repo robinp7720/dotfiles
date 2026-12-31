@@ -8,7 +8,7 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 export PATH="$work:$PATH" XDG_RUNTIME_DIR="$work" LOG="$work/actions"
 export XDG_CURRENT_DESKTOP=Hyprland
-unset HYPRLAND_INSTANCE_SIGNATURE
+unset HYPRLAND_INSTANCE_SIGNATURE NOTIFY_SOCKET
 
 cat > "$work/hyprctl" <<'STUB'
 #!/usr/bin/env bash
@@ -136,5 +136,87 @@ done
 kill -TERM "$helper"
 wait "$helper" || [[ "$?" == 143 ]]
 grep -Fxq -- "--user stop --no-block $unit" "$LOG"
+[[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]
+
+# AirPlay shares the same monitor and lock, but requires no Network Displays.
+export XDG_CONFIG_HOME="$work/config" WAYLAND_DISPLAY=wayland-test
+mkdir -p "$XDG_CONFIG_HOME/vigil-cast"
+creds="$XDG_CONFIG_HOME/vigil-cast/airplay.json"
+echo '{"tv":{"pairing_id":"paired","restore_token":"old-screen"}}' > "$creds"
+cat > "$work/doubletake" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "doubletake $*" >> "$LOG"
+[[ -z "${DOUBLETAKE_CODE:-}" ]]
+if [[ "${PAIR:-}" == 1 ]]; then
+  printf 'Enter the PIN shown on the receiver: '
+  IFS= read -r pin
+  [[ "$pin" == "0123" ]]
+  echo paired >> "$LOG"
+fi
+if [[ "${HOLD:-}" == 1 ]]; then
+  echo "$$" > "$LOG.pid"
+  exec sleep 10
+fi
+exit "${RESULT:-0}"
+STUB
+cat > "$work/pinentry-qt" <<'STUB'
+#!/usr/bin/env bash
+grep -qx GETPIN || exit 1
+echo 'D 0123'
+STUB
+chmod +x "$work/"{doubletake,pinentry-qt}
+target=(--airplay 192.0.2.1 7001 AA:BB:CC:DD:EE:FF)
+: > "$LOG"
+if "$cast" --airplay 192.0.2.1 7001 --debug; then exit 1; fi
+if "$cast" --airplay 300.0.2.1 7001 "${target[3]}"; then exit 1; fi
+if "$cast" --airplay 192.0.2.1 65536 "${target[3]}"; then exit 1; fi
+if WAYLAND_DISPLAY='' "$cast" "${target[@]}"; then exit 1; fi
+[[ ! -s "$LOG" ]]
+
+RUNNING=true PAIR=1 DOUBLETAKE_CODE=unrelated "$cast" "${target[@]}"
+jq -e '.tv == {"pairing_id":"paired"}' "$creds" >/dev/null
+diff -u - "$LOG" <<EXPECTED
+-j monitors all
+output create headless CAST-1
+-j monitors
+--ready
+doubletake -target 192.0.2.1 -port 7001 -device-id AA:BB:CC:DD:EE:FF -creds $creds -audio-source output -port-range 60000-60010
+paired
+output remove CAST-1
+EXPECTED
+
+: > "$LOG"
+XDG_CURRENT_DESKTOP=niri "$cast" "${target[@]}"
+if grep -q CAST-1 "$LOG"; then exit 1; fi
+if RESULT=1 "$cast" "${target[@]}"; then exit 1; fi
+[[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]
+
+: > "$LOG.pid"
+HOLD=1 "$cast" "${target[@]}" &
+helper=$!
+for _ in {1..100}; do
+  [[ -s "$LOG.pid" ]] && break
+  sleep 0.02
+done
+sender="$(cat "$LOG.pid")"
+[[ -n "$sender" ]]
+if "$cast" --receiver "$uuid"; then exit 1; fi
+kill -TERM "$helper"
+wait "$helper" || [[ "$?" == 143 ]]
+if kill -0 "$sender" 2>/dev/null; then exit 1; fi
+[[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]
+# A normal systemd stop sends TERM to the whole service and succeeds.
+: > "$LOG.pid"
+NOTIFY_SOCKET="$work/notify" HOLD=1 "$cast" "${target[@]}" &
+helper=$!
+for _ in {1..100}; do
+  [[ -s "$LOG.pid" ]] && break
+  sleep 0.02
+done
+sender="$(cat "$LOG.pid")"
+[[ -n "$sender" ]]
+kill -TERM "$helper" "$sender"
+wait "$helper"
 [[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]
 echo 'Network display lifecycle passed.'
