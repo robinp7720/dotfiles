@@ -3,6 +3,9 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde_json::Value;
 use std::process::Command;
 
+const BAR_HEIGHT: i32 = 44;
+const PANEL_WIDTH: i32 = 384;
+
 fn parse_output(niri: bool, data: &[u8]) -> Option<String> {
     let json: Value = serde_json::from_slice(data).ok()?;
     let output = if niri {
@@ -45,7 +48,8 @@ pub fn monitor() -> Option<gdk::Monitor> {
 
 fn label(text: &str, class: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
-    label.set_xalign(0.);
+    label.set_xalign(0.5);
+    label.set_justify(gtk::Justification::Center);
     label.set_wrap(true);
     label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_max_width_chars(1);
@@ -54,12 +58,22 @@ fn label(text: &str, class: &str) -> gtk::Label {
     label
 }
 
+fn prompt_label(prompt: &str, user: Option<&str>) -> String {
+    let prompt = prompt.trim().trim_end_matches(':');
+    match (prompt, user) {
+        ("Password", Some(name)) => format!("Password for {name}"),
+        (_, Some(name)) => format!("{prompt} · {name}"),
+        (_, None) => prompt.to_owned(),
+    }
+}
+
 pub struct Panel {
     pub window: gtk::Window,
     pub entry: gtk::Entry,
     pub submit: gtk::Button,
     pub cancel: gtk::Button,
     pub account: gtk::DropDown,
+    single_user: Option<String>,
     question: gtk::Label,
     status: gtk::Label,
     badge: Option<gio::OwnerId>,
@@ -74,18 +88,19 @@ impl Panel {
         window.set_monitor(Some(monitor));
         window.set_layer(Layer::Overlay);
         window.set_keyboard_mode(KeyboardMode::Exclusive);
-        window.set_anchor(Edge::Top, true);
-        window.set_anchor(Edge::Right, true);
-        // Keep the same position while Vigil restarts or the bar is hidden.
+        for edge in [Edge::Top, Edge::Right, Edge::Bottom, Edge::Left] {
+            window.set_anchor(edge, true);
+        }
+        // Keep the rail clear, even when Vigil is restarting.
         window.set_exclusive_zone(-1);
-        window.set_margin(Edge::Top, 44);
-        window.set_default_size(400.min(monitor.geometry().width()), -1);
+        window.set_margin(Edge::Top, BAR_HEIGHT);
         window.add_css_class("vigil-auth");
 
         let theme = gtk::CssProvider::new();
         let config = glib::user_config_dir().join("vigil");
         let colors = std::fs::read_to_string(config.join("colors.css")).unwrap_or_default();
-        let style = std::fs::read_to_string(config.join("auth.css")).unwrap_or_default();
+        let style = std::fs::read_to_string(config.join("auth.css"))
+            .unwrap_or_else(|_| include_str!("../../../bar/auth.css").to_owned());
         theme.load_from_string(&format!(
             "{}\n{colors}\n{style}",
             include_str!("fallback.css")
@@ -98,42 +113,41 @@ impl Panel {
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("auth-panel");
-        window.set_child(Some(&root));
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        header.add_css_class("auth-heading");
-        header.append(&gtk::Image::from_icon_name("security-high-symbolic"));
-        header.append(&label("Authentication", "title-text"));
+        root.set_halign(gtk::Align::Center);
+        root.set_valign(gtk::Align::Center);
+        root.set_width_request(PANEL_WIDTH.min(monitor.geometry().width()));
+        // Center the panel inside a full-height viewport so GTK measures
+        // wrapped text at its final width. Balance the rail with a lower inset.
+        let viewport = gtk::ScrolledWindow::builder()
+            .margin_bottom(BAR_HEIGHT)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&root)
+            .build();
+        window.set_child(Some(&viewport));
+
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        body.add_css_class("auth-body");
+        root.append(&body);
+        let shield = gtk::Image::from_icon_name("security-high-symbolic");
+        shield.set_pixel_size(36);
+        shield.add_css_class("auth-shield");
+        shield.set_margin_bottom(4);
+        body.append(&shield);
+        body.append(&label(message, "auth-message"));
         let account =
             gtk::DropDown::from_strings(&users.iter().map(String::as_str).collect::<Vec<_>>());
-        if users.len() == 1 {
-            let name = gtk::Label::new(Some(&users[0]));
-            name.set_max_width_chars(20);
-            name.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            name.add_css_class("auth-aux");
-            header.append(&name);
-        } else {
-            header.append(&account);
-        }
-        root.append(&header);
-        let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        body.add_css_class("auth-body");
-        let context = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        context.append(&label(message, "auth-message"));
-        let detail = label(details, "auth-aux");
-        detail.set_visible(false);
-        context.append(&detail);
-        let scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .max_content_height((monitor.geometry().height() - 320).clamp(64, 280))
-            .child(&context)
-            .build();
-        body.append(&scroll);
+        let single_user = match users {
+            [name] => Some(name.clone()),
+            _ => {
+                account.set_halign(gtk::Align::Center);
+                body.append(&account);
+                None
+            }
+        };
         let status = label("", "auth-status");
         status.set_visible(false);
         body.append(&status);
         let question = label("", "auth-aux");
-        question.set_margin_top(8);
         body.append(&question);
         let entry = gtk::Entry::with_buffer(&gtk::PasswordEntryBuffer::new());
         entry.set_enable_undo(false);
@@ -147,10 +161,23 @@ impl Panel {
         );
         entry.set_icon_activatable(gtk::EntryIconPosition::Primary, false);
         body.append(&entry);
-        root.append(&body);
 
-        let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        footer.add_css_class("auth-footer");
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        actions.set_homogeneous(true);
+        actions.set_margin_top(4);
+        let cancel = gtk::Button::with_label("Cancel");
+        actions.append(&cancel);
+        let submit = gtk::Button::with_label("Authenticate");
+        submit.set_sensitive(false);
+        submit.add_css_class("submit");
+        actions.append(&submit);
+        body.append(&actions);
+
+        let detail = label(details, "auth-details");
+        detail.set_visible(false);
+        detail.set_xalign(0.);
+        detail.set_justify(gtk::Justification::Left);
+        root.append(&detail);
         let toggle = gtk::ToggleButton::new();
         let detail_row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         let arrow = gtk::Image::from_icon_name("pan-end-symbolic");
@@ -166,17 +193,8 @@ impl Panel {
                 "pan-end-symbolic"
             }));
         });
-        footer.append(&toggle);
-        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        spacer.set_hexpand(true);
-        footer.append(&spacer);
-        let cancel = gtk::Button::with_label("Cancel");
-        footer.append(&cancel);
-        let submit = gtk::Button::with_label("Authenticate");
-        submit.set_sensitive(false);
-        submit.add_css_class("submit");
-        footer.append(&submit);
-        root.append(&footer);
+        toggle.set_halign(gtk::Align::Center);
+        body.append(&toggle);
         let badge = monitor.connector().and_then(|output| {
             let name = format!("org.vigil.Auth.Output_{output}");
             gio::dbus_is_name(&name).then(|| {
@@ -196,6 +214,7 @@ impl Panel {
             submit,
             cancel,
             account,
+            single_user,
             question,
             status,
             badge,
@@ -211,10 +230,10 @@ impl Panel {
         } else {
             gtk::InputPurpose::Password
         });
-        let question = prompt.trim().trim_end_matches(':');
-        self.question.set_label(question);
+        let question = prompt_label(prompt, self.single_user.as_deref());
+        self.question.set_label(&question);
         self.entry
-            .update_property(&[gtk::accessible::Property::Label(question)]);
+            .update_property(&[gtk::accessible::Property::Label(&question)]);
         self.submit.set_label("Authenticate");
         self.entry.set_sensitive(true);
         self.submit.set_sensitive(true);
@@ -271,6 +290,52 @@ mod tests {
         panel.ask("PIN:", false);
         assert!(!panel.entry.property::<bool>("visibility"));
         panel.window.destroy();
+
+        let panel = Panel::new(
+            &monitor().expect("display"),
+            "Verify your identity to use a TPM passkey",
+            "io.github.psanford.tpm-fido.verify",
+            &["robin".into()],
+        );
+        panel.ask("Password:", false);
+        assert_eq!(panel.question.label(), "Password for robin");
+        assert_spotlight_layout(&panel);
+        panel.window.destroy();
+    }
+
+    fn assert_spotlight_layout(panel: &Panel) {
+        let viewport = panel.window.child().unwrap();
+        let body = panel.entry.parent().unwrap();
+        let root = body.parent().unwrap();
+        let toggle = body
+            .last_child()
+            .unwrap()
+            .downcast::<gtk::ToggleButton>()
+            .unwrap();
+        let mut height = 0.;
+        for expanded in [false, true] {
+            toggle.set_active(expanded);
+            viewport.allocate(1280, 800 - BAR_HEIGHT, -1, None);
+            let bounds = root.compute_bounds(&viewport).unwrap();
+            assert_eq!(bounds.width(), PANEL_WIDTH as f32);
+            assert!((bounds.x() + bounds.width() / 2. - 640.).abs() <= 1.);
+            assert!((bounds.y() + bounds.height() / 2. + BAR_HEIGHT as f32 - 400.).abs() <= 1.);
+            assert!(bounds.height() > height);
+            height = bounds.height();
+            let button = toggle.compute_bounds(&root).unwrap();
+            assert!(button.y() + button.height() < height);
+            assert_eq!(panel.submit.width(), panel.cancel.width());
+        }
+    }
+
+    #[test]
+    fn labels_the_account_without_replacing_custom_prompts() {
+        assert_eq!(
+            prompt_label("Password: ", Some("robin")),
+            "Password for robin"
+        );
+        assert_eq!(prompt_label("PIN:", Some("robin")), "PIN · robin");
+        assert_eq!(prompt_label("Passwort:", None), "Passwort");
     }
 
     #[test]

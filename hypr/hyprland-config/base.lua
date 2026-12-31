@@ -92,6 +92,7 @@ hl.layer_rule({ name = "kitty-quick-access-blur", match = { namespace = "kitty-q
 hl.layer_rule({ name = "vigil-blur", match = { namespace = "vigil" }, blur = false })
 -- Vigil owns the bar, quick-settings, and toast entrance animations.
 hl.layer_rule({ name = "vigil-no_anim", match = { namespace = "vigil" }, no_anim = true })
+hl.layer_rule({ name = "vigil-auth-no_anim", match = { namespace = "vigil-auth" }, no_anim = true, blur = false })
 hl.layer_rule({ name = "vigil-control-center-no_anim", match = { namespace = "vigil-control-center" }, no_anim = true })
 hl.layer_rule({ name = "vigil-notifications-no_anim", match = { namespace = "vigil-notifications" }, no_anim = true })
 hl.layer_rule({ name = "tv-mode-no_anim", match = { namespace = "tv-mode" }, no_anim = true })

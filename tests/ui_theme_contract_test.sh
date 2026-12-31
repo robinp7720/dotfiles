@@ -117,9 +117,12 @@ assert_contains bar/style.css \
 assert_not_contains bar/style.css '@surface'
 assert_contains bar/style.css '.bar-root .auth-indicator {'
 assert_contains bar/auth.css 'background: @cockpit_shell;'
-assert_contains bar/auth.css 'border-top: 2px solid @primary;'
+assert_contains bar/auth.css 'background: rgba(5, 13, 16, 0.48);'
+assert_contains hypr/hyprland-config/base.lua 'namespace = "vigil-auth" }, no_anim = true, blur = false'
 assert_contains bar/auth.css 'box-shadow: inset 0 0 0 2px @primary;'
-assert_contains tools/vigil-auth/src/ui.rs 'window.set_margin(Edge::Top, 44);'
+assert_contains tools/vigil-auth/src/ui.rs 'const BAR_HEIGHT: i32 = 44;'
+assert_contains tools/vigil-auth/src/ui.rs 'window.set_margin(Edge::Top, BAR_HEIGHT);'
+assert_contains tools/vigil-auth/src/ui.rs '.margin_bottom(BAR_HEIGHT)'
 
 # Warm launcher and TV sessions follow wallpaper-driven theme changes.
 assert_contains tools/launcher/src/ui/theme.rs 'monitor_file('

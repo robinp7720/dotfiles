@@ -1,22 +1,22 @@
 window.vigil-auth {
-  background: @cockpit_shell;
+  background: rgba(5, 13, 16, 0.48);
   color: @cockpit_text;
   font-family: Cantarell, sans-serif;
   font-size: 14px;
 }
 .auth-panel {
+  background: @cockpit_shell;
   border: 1px solid @cockpit_border;
-  border-top: 2px solid @primary;
 }
-.auth-heading {
-  padding: 12px 20px;
-  border-bottom: 1px solid @cockpit_border;
-  font-size: 15px;
-  font-weight: 600;
+.auth-shield, .auth-entry image { color: @primary; }
+.auth-body { padding: 24px 24px 16px; }
+.auth-message { margin: 0 44px; font-size: 21px; font-weight: 600; }
+.auth-details {
+  padding: 12px 24px;
+  border-top: 1px solid @cockpit_border;
+  color: @cockpit_muted;
+  font: 12px monospace;
 }
-.auth-heading image, .auth-entry image { color: @primary; }
-.auth-body { padding: 20px; }
-.auth-message { font-size: 19px; font-weight: 600; }
 .auth-aux, .auth-panel button.details {
   color: @cockpit_muted;
   font-size: 13px;
@@ -35,18 +35,17 @@ window.vigil-auth {
   box-shadow: none;
 }
 .auth-panel entry.auth-entry:focus-within { box-shadow: inset 0 0 0 2px @primary; }
-.auth-footer { padding: 12px 20px; border-top: 1px solid @cockpit_border; }
 .auth-panel button {
   background: @cockpit_item;
   color: @cockpit_text;
   padding: 0 14px;
-  min-height: 34px;
+  min-height: 38px;
   border: none;
   border-radius: 0;
   box-shadow: none;
   font-weight: 600;
 }
-.auth-panel button.details { background: transparent; padding: 0 4px; }
+.auth-panel button.details { min-height: 34px; background: transparent; padding: 0 4px; }
 .auth-panel button:hover { background: @cockpit_item_hover; }
 .auth-panel button.submit { background: @primary; color: @on_primary; }
 .auth-panel button.submit:hover { background: mix(@primary, @cockpit_text, 0.15); }

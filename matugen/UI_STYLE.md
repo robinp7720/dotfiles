@@ -96,12 +96,15 @@ selectors so GTK button defaults cannot override transparent navigation buttons.
 
 ## Authentication
 
-The Vigil companion anchors a 400 px opaque panel to the top right of the
-focused output, directly below the 44 px rail. Use the same Matugen roles as
-Quick Settings in `bar/auth.css`, a 20 px content inset and a 2 px accent on
-the top edge and focused field. The rail shows a temporary shield on that
-output. The prompt takes keyboard focus immediately and scrolls long request
-details independently of the response field.
+Vigil Auth centers a 384 px opaque Spotlight panel on the focused output.
+The backdrop dims only that output by 48% below the 44 px rail. This modal
+surface intercepts pointer input over the dimmed area while the rail and its
+shield stay visible. A matching lower inset keeps the panel centered on the
+display. The surface appears immediately without a compositor slide or blur.
+
+Use the Matugen roles in `bar/auth.css`, a 36 px shield, centered request and
+account text, a 2 px focus indicator and equal-width actions. Details expands
+below the controls. The panel scrolls when the available height is limited.
 
 ## Greeter
 
