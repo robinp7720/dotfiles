@@ -1,0 +1,151 @@
+diff -ur orig/src/nd-firewalld.c src/nd-firewalld.c
+--- orig/src/nd-firewalld.c
++++ src/nd-firewalld.c
+@@ -235,6 +235,16 @@
+   /* In reality, this API is mostly stateless and does not need an object. */
+   task = g_task_new (self, cancellable, callback, user_data);
+
++  /* NetworkManager assigns the Wi-Fi Direct connection to ND_WFD_ZONE.
++   * If the permanent zone exists, no privileged runtime query is needed.
++   * Firewalld still applies the administrator's rules for that zone. */
++  if (g_file_test ("/etc/firewalld/zones/" ND_WFD_ZONE ".xml", G_FILE_TEST_IS_REGULAR) ||
++      g_file_test ("/usr/lib/firewalld/zones/" ND_WFD_ZONE ".xml", G_FILE_TEST_IS_REGULAR))
++    {
++      g_task_return_boolean (task, TRUE);
++      return;
++    }
++
+   connection = g_bus_get_sync (G_BUS_TYPE_SYSTEM, cancellable, &error);
+   if (!connection)
+     {
+@@ -249,8 +259,8 @@
+                           "getZoneSettings",
+                           g_variant_new ("(s)", ND_WFD_ZONE),
+                           G_VARIANT_TYPE ("(" ZONE_TYPE ")"),
+-                          G_DBUS_CALL_FLAGS_NONE, /* We do not allow password prompting here. */
+-                          500,
++                          G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION,
++                          60000,
+                           cancellable,
+                           get_zone_settings_cb,
+                           g_steal_pointer (&task));
+diff -ur orig/src/nd-pulseaudio.c src/nd-pulseaudio.c
+--- orig/src/nd-pulseaudio.c
++++ src/nd-pulseaudio.c
+@@ -220,6 +220,7 @@
+ static void
+ nd_pulseaudio_unload_module_cb (pa_context *c, int success, void *userdata)
+ {
++  pa_threaded_mainloop_signal (userdata, 0);
+   if (success)
+     g_info ("NdPulseaudio: Module unloaded");
+   else
+@@ -231,22 +232,22 @@
+ {
+   g_debug ("NdPulseaudio: Unloading module");
+
+-  if (!PA_CONTEXT_IS_GOOD (pa_context_get_state (self->context)))
+-    return;
+-  while (pa_context_get_state (self->context) != PA_CONTEXT_READY)
+-    pa_threaded_mainloop_wait (self->mainloop);
+-  pa_operation *operation = pa_context_unload_module (self->context,
+-                                                      self->null_module_idx,
+-                                                      nd_pulseaudio_unload_module_cb,
+-                                                      NULL);
+-  if (!operation)
++  pa_threaded_mainloop_lock (self->mainloop);
++  if (self->null_module_idx != PA_INVALID_INDEX &&
++      pa_context_get_state (self->context) == PA_CONTEXT_READY)
+     {
+-      g_warning ("NdPulseaudio: Error unloading module operation");
+-      return;
++      pa_operation *operation = pa_context_unload_module (self->context,
++                                                         self->null_module_idx,
++                                                         nd_pulseaudio_unload_module_cb,
++                                                         self->mainloop);
++      if (operation)
++        {
++          while (pa_operation_get_state (operation) == PA_OPERATION_RUNNING)
++            pa_threaded_mainloop_wait (self->mainloop);
++          pa_operation_unref (operation);
++        }
+     }
+-  while (pa_operation_get_state (operation) == PA_OPERATION_RUNNING)
+-    pa_threaded_mainloop_wait (self->mainloop);
+-  pa_operation_unref (operation);
++  pa_threaded_mainloop_unlock (self->mainloop);
+ }
+
+ static void
+@@ -264,6 +265,7 @@
+       break;
+
+     case PA_CONTEXT_READY:
++      {
+       if (!self->init_task)
+         return;
+
+@@ -274,9 +276,11 @@
+                                                           on_pa_nd_sink_got_info,
+                                                           self);
+       break;
++      }
+
+     case PA_CONTEXT_FAILED:
+     case PA_CONTEXT_TERMINATED:
++      pa_threaded_mainloop_signal (self->mainloop, 0);
+       if (!self->init_task)
+         return;
+
+@@ -306,6 +310,7 @@
+   g_autoptr(pa_proplist) proplist = NULL;
+   gint res;
+
++  self->null_module_idx = PA_INVALID_INDEX;
+   self->mainloop = pa_threaded_mainloop_new ();
+   pa_threaded_mainloop_start (self->mainloop);
+   self->mainloop_api = pa_threaded_mainloop_get_api (self->mainloop);
+@@ -377,6 +382,7 @@
+       g_clear_object (&self->init_task);
+     }
+
++  pa_threaded_mainloop_stop (self->mainloop);
+   if (self->operation)
+     pa_operation_cancel (self->operation);
+   g_clear_pointer (&self->operation, pa_operation_unref);
+@@ -384,7 +390,6 @@
+     pa_context_disconnect (self->context);
+   g_clear_pointer (&self->context, pa_context_unref);
+   self->mainloop_api = NULL;
+-  pa_threaded_mainloop_stop (self->mainloop);
+   g_clear_pointer (&self->mainloop, pa_threaded_mainloop_free);
+   g_clear_pointer (&self->name, g_free);
+   g_clear_pointer (&self->uuid, g_free);
+diff -ur orig/src/nd-systemd-helpers.c src/nd-systemd-helpers.c
+--- orig/src/nd-systemd-helpers.c
++++ src/nd-systemd-helpers.c
+@@ -5,7 +5,9 @@
+ build_execstart (const gchar *uuid,
+                  const gchar *uri)
+ {
+-  const gchar *path = "/usr/libexec/gnome-network-displays-stream";
++  g_autofree gchar *exe = g_file_read_link ("/proc/self/exe", NULL);
++  g_autofree gchar *directory = g_path_get_dirname (exe);
++  g_autofree gchar *path = g_build_filename (directory, "gnome-network-displays-stream", NULL);
+
+   GVariantBuilder execstart_builder;
+   GVariantBuilder command_builder;
+diff -ur orig/src/stream/nd-stream.c src/stream/nd-stream.c
+--- orig/src/stream/nd-stream.c
++++ src/stream/nd-stream.c
+@@ -553,7 +553,9 @@
+ {
+   g_debug ("NdStream: Received %s signal. Exiting...", signal_name);
+
+-  nd_sink_stop_stream (self->sink);
++  if (self->sink)
++    nd_sink_stop_stream (self->sink);
++  g_application_quit (G_APPLICATION (self));
+
+   return G_SOURCE_REMOVE;
+ }

@@ -13,8 +13,12 @@ fail() {
 command -v gnome-network-displays >/dev/null ||
   fail "Install gnome-network-displays to cast to a TV."
 
-# Other compositors provide their own sources through the screen sharing portal.
-if ! is_hyprland_session; then
+receiver=""
+if (( $# )); then
+  [[ $# == 2 && "$1" == --receiver && "$2" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] ||
+    fail "Expected --receiver followed by a network display UUID."
+  receiver="$2"
+elif ! is_hyprland_session; then
   exec gnome-network-displays
 fi
 
@@ -27,39 +31,76 @@ if [[ "$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus \
   fail "Close GNOME Network Displays before starting a virtual monitor."
 fi
 
-output=CAST-1
-monitors="$(hyprctl -j monitors all)" || fail "Cannot reach Hyprland."
-if jq -e --arg name "$output" 'any(.[]; .name == $name)' <<< "$monitors" >/dev/null; then
-  fail "$output already exists. Leave it in place or remove it before casting."
-fi
-
+output=""
+stream=""
 cleanup() {
-  if [[ -n "${picker_pid:-}" ]]; then
-    kill "$picker_pid" 2>/dev/null || true
-    wait "$picker_pid" 2>/dev/null || true
+  if [[ -n "${child_pid:-}" ]]; then
+    kill "$child_pid" 2>/dev/null || true
+    wait "$child_pid" 2>/dev/null || true
   fi
-  hyprctl output remove "$output" >/dev/null || notify-send "Network display" "Could not remove $output."
+  if [[ -n "$stream" ]]; then
+    systemctl --user stop --no-block "$stream" || true
+  fi
+  if [[ -n "$output" ]]; then
+    hyprctl output remove "$output" >/dev/null || notify-send "Network display" "Could not remove $output."
+  fi
 }
 
-[[ "$(hyprctl output create headless "$output")" == ok ]] ||
-  fail "Hyprland could not create $output."
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-# Wait for hotplug before the portal enumerates monitors.
-for _ in {1..40}; do
-  workspace="$(hyprctl -j monitors | jq -r --arg name "$output" \
-    '.[] | select(.name == $name) | .activeWorkspace.name // empty')"
-  [[ -n "$workspace" ]] && break
-  sleep 0.05
-done
-[[ -n "$workspace" ]] || fail "$output did not become ready."
+if is_hyprland_session; then
+  name=CAST-1
+  monitors="$(hyprctl -j monitors all)" || fail "Cannot reach Hyprland."
+  if jq -e --arg name "$name" 'any(.[]; .name == $name)' <<< "$monitors" >/dev/null; then
+    fail "$name already exists. Leave it in place or remove it before casting."
+  fi
 
-notify-send "Cast workspace $workspace" "Share $output in the monitor picker, then choose the receiver. Close GNOME Network Displays to remove $output." || true
+  [[ "$(hyprctl output create headless "$name")" == ok ]] ||
+    fail "Hyprland could not create $name."
+  output="$name"
+
+  # Wait for hotplug before the portal enumerates monitors.
+  for _ in {1..40}; do
+    workspace="$(hyprctl -j monitors | jq -r --arg name "$output" \
+      '.[] | select(.name == $name) | .activeWorkspace.name // empty')"
+    [[ -n "$workspace" ]] && break
+    sleep 0.05
+  done
+  [[ -n "$workspace" ]] || fail "$output did not become ready."
+
+  if [[ -n "$receiver" ]]; then
+    notify-send "Cast workspace $workspace" "Share $output in the monitor picker. Open Cast in Vigil to stop." || true
+  else
+    notify-send "Cast workspace $workspace" "Share $output in the monitor picker, then choose the receiver. Close GNOME Network Displays to remove $output." || true
+  fi
+fi
+
+if [[ -n "$receiver" ]]; then
+  # The manager owns discovery. It launches an independent stream service.
+  # Keep the manager alive until its transient unit has been handed off.
+  manager=org.gnome.NetworkDisplays.Manager
+  result="$(busctl --user --timeout=4s --json=short call "$manager" \
+    /org/gnome/NetworkDisplays/Manager "$manager" StartStream s "$receiver")" ||
+    fail "Display unavailable. Reopen Cast and select the receiver again."
+  expected="gnome-network-displays-stream-$receiver.service"
+  [[ "$(jq -r '.data[0]' <<< "$result")" == "$expected" ]] ||
+    fail "Unexpected response from Network Displays."
+  stream="$expected"
+  systemctl --user is-active --quiet "$stream" || fail "Could not start the display stream."
+  systemd-notify --ready
+  systemctl --user wait "$stream" 9>&- &
+  child_pid=$!
+  wait "$child_pid" || fail "The display stream failed."
+  unset child_pid
+  stream=""
+  exit 0
+fi
+
 gnome-network-displays 9>&- &
-picker_pid=$!
+child_pid=$!
 status=0
-wait "$picker_pid" || status=$?
-unset picker_pid
+wait "$child_pid" || status=$?
+unset child_pid
 (( status == 0 )) || fail "GNOME Network Displays exited with status $status."

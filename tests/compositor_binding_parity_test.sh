@@ -24,7 +24,7 @@ shared_bindings=(
   'SUPER + SHIFT + SPACE|Luma --mode controls --toggle|Mod+Shift+Space|"Luma" "--mode" "controls" "--toggle"'
   'SUPER + P|Luma --mode pass --toggle|Mod+P|"Luma" "--mode" "pass" "--toggle"'
   'SUPER + B|vigil control-center toggle"|Mod+B|"vigil" "control-center" "toggle";'
-  'SUPER + SHIFT + T|~/.dotfiles/scripts/cast_display.sh|Mod+Shift+T|"~/.dotfiles/scripts/cast_display.sh"'
+  'SUPER + SHIFT + T|vigil control-center toggle --context cast|Mod+Shift+T|"vigil" "control-center" "toggle" "--context" "cast"'
   'SUPER + SHIFT + N|vigil control-center toggle --context notifications|Mod+Shift+N|"vigil" "control-center" "toggle" "--context" "notifications"'
   'SUPER + Print|~/.dotfiles/scripts/screenshot.sh area|Super+Print|"~/.dotfiles/scripts/screenshot.sh" "area"'
   'SUPER + D|local-ai dictate|Mod+D|"local-ai" "dictate"'

@@ -40,10 +40,27 @@ exit "${RESULT:-0}"
 STUB
 cat > "$work/busctl" <<'STUB'
 #!/usr/bin/env bash
+if [[ "$*" == *" StartStream s "* ]]; then
+  echo "start ${!#}" >> "$LOG"
+  printf '{"data":["%s"]}\n' "${UNIT:-gnome-network-displays-stream-${!#}.service}"
+  exit
+fi
 echo "b ${RUNNING:-false}"
 STUB
+cat > "$work/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$LOG"
+if [[ "$2" == wait && "${HOLD:-}" == 1 ]]; then
+  echo "$$" > "$LOG.pid"
+  exec sleep 10
+fi
+STUB
+cat > "$work/systemd-notify" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$LOG"
+STUB
 ln -s /usr/bin/true "$work/notify-send"
-chmod +x "$work/"{hyprctl,gnome-network-displays,busctl}
+chmod +x "$work/"{hyprctl,gnome-network-displays,busctl,systemctl,systemd-notify}
 
 "$cast"
 diff -u - "$LOG" <<'EXPECTED'
@@ -85,4 +102,39 @@ if kill -0 "$picker" 2>/dev/null; then exit 1; fi
 : > "$LOG"
 XDG_CURRENT_DESKTOP=niri "$cast"
 [[ "$(cat "$LOG")" == picker ]]
+
+uuid=609fe145-2000-4807-89ef-20554fbb26df
+unit="gnome-network-displays-stream-$uuid.service"
+: > "$LOG"
+if "$cast" --receiver --invalid; then exit 1; fi
+[[ ! -s "$LOG" ]]
+if UNIT=other.service "$cast" --receiver "$uuid"; then exit 1; fi
+if grep -q other.service "$LOG"; then exit 1; fi
+[[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]
+
+: > "$LOG"
+"$cast" --receiver "$uuid"
+diff -u - "$LOG" <<EXPECTED
+-j monitors all
+output create headless CAST-1
+-j monitors
+start $uuid
+--user is-active --quiet $unit
+--ready
+--user wait $unit
+output remove CAST-1
+EXPECTED
+
+: > "$LOG.pid"
+HOLD=1 "$cast" --receiver "$uuid" &
+helper=$!
+for _ in {1..100}; do
+  [[ -s "$LOG.pid" ]] && break
+  sleep 0.02
+done
+[[ -s "$LOG.pid" ]]
+kill -TERM "$helper"
+wait "$helper" || [[ "$?" == 143 ]]
+grep -Fxq -- "--user stop --no-block $unit" "$LOG"
+[[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]
 echo 'Network display lifecycle passed.'

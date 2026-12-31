@@ -279,25 +279,49 @@ vigil control-center close
 
 ### Cast a virtual monitor
 
-Install the optional [GNOME Network Displays](https://aur.archlinux.org/packages/gnome-network-displays)
-package (`gnome-network-displays` on the AUR). Miracast uses NetworkManager
-and a Wi-Fi Direct adapter. Chromecast discovery uses Avahi and mDNS.
+Install [GNOME Network Displays](https://aur.archlinux.org/packages/gnome-network-displays)
+0.99 (`gnome-network-displays` on the AUR). Build the
+[local helpers](tools/network-displays/README.md) with
+`tools/network-displays/build.sh` for the permanent Miracast zone and
+audio cleanup fixes. Vigil uses the packaged daemon when the local build
+is absent.
 
 1. On the Philips 32PFS6908/12, choose **Sources → Screen Mirroring**.
-2. Press **Super+Shift+T**. Hyprland adds **CAST-1** to the right of your
-   displays at 1920×1080, 30 Hz. The notification shows its workspace number.
-3. Share **CAST-1** under **Monitors** in the screen picker. In Network
-   Displays select **32PFS6908/12** and accept the TV prompt. The similarly
-   named `PHILIPS_TV_` entry lacks the Cast receiver used for desktop video.
-4. Drag windows to the right or use **Super+Shift+number** to send a window
-   to the indicated workspace. For TV audio, select **GNOME Network Displays**
-   in the sound output settings.
-5. Close GNOME Network Displays to end sharing and remove the virtual monitor.
-   Disconnecting inside the app keeps the monitor available for another receiver.
+2. Open **Cast** in Vigil Quick Settings, search Luma Controls for **Cast**,
+   or press **Super+Shift+T**. Select **32PFS6908/12** under **Miracast**.
+   The similarly named `PHILIPS_TV_` Chromecast entry lacks the receiver
+   used for desktop video.
+3. Share **CAST-1** under **Monitors** in the screen picker and accept
+   the TV prompt. Hyprland places it to the right at 1920×1080, 30 Hz.
+   The notification shows its workspace number.
+4. Drag windows to the right or use **Super+Shift+number** to send a
+   window to the indicated workspace. For TV audio, select the receiver
+   in Vigil's audio outputs.
+5. Reopen Cast and choose **Stop casting**. Closing Quick Settings leaves
+   the stream running. When the stream ends, the virtual monitor is removed.
 
-On Niri the shortcut opens the same application with the sources available
-through its screen sharing portal. It needs a compatible portal backend such
-as `xdg-desktop-portal-gnome`.
+Niri uses its screen sharing portal and needs `xdg-desktop-portal-gnome`.
+The original standalone picker remains available via `scripts/cast_display.sh`.
+
+#### Wi-Fi discovery
+
+Miracast uses Wi-Fi Direct and NetworkManager's temporary peer connection
+in the permanent `P2P-WiFi-Display` firewalld zone. The regular Wi-Fi
+connection stays in its own zone.
+
+Chromecast discovery uses Avahi and mDNS. The optional
+[NetworkManager dispatcher](networkmanager/wifi_mdns.sh) assigns the
+existing `public-mdns` zone to Wi-Fi client profiles using the public or
+default zone when they connect. It preserves custom zones. This machine's
+`public-mdns` zone allows the same services as `public` plus mDNS, including
+on public Wi-Fi. Other devices on a shared network can discover locally
+advertised services. Network isolation can still prevent casting.
+
+To opt in on another machine, first review the two zones and ensure
+`public-mdns` exists. Install the hook with
+`sudo install -o root -g root -m755 networkmanager/wifi_mdns.sh /etc/NetworkManager/dispatcher.d/90-wifi-mdns`.
+Removing that file stops automatic assignment. To restore a profile's
+default zone, use `nmcli connection modify "PROFILE" connection.zone ""`.
 
 ## Configuration Notes
 
