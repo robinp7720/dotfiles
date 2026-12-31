@@ -55,7 +55,7 @@ are separate. The optional `hyprshade.timer` needs Hyprshade and the
 ### Desktop setup
 
 `setup.sh` initializes missing submodules for the selected tools, builds the
-Rust applications with their lockfiles, and builds both gesture plugins
+Rust applications with their lockfiles, and builds the gesture and login background plugins
 against the installed Hyprland. The binaries remain in the checkout so
 rebuilding a tool updates its link in `~/.local/bin`.
 
@@ -140,8 +140,9 @@ overview always reserves room for window search. The fork adds a
 `forceall_only_active_monitor` option that keeps the wide side on one monitor
 and a `search_enabled` option that removes search and its header. With an
 upstream build, the config falls back to the same scopes on discrete swipes
-that do not follow the fingers, and search stays. To rebuild both plugins and
-the `hymission-search-input` helper after a Hyprland upgrade, run
+that do not follow the fingers, and search stays. To rebuild both gesture
+plugins, the Odyssey login background plugin and the `hymission-search-input`
+helper after a Hyprland upgrade, run
 
 ```bash
 ./scripts/install_hyprland_plugins.sh

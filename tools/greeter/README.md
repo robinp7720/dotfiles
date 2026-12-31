@@ -228,8 +228,22 @@ framebuffer with a copy of the public login wallpaper. This covers the gap
 between compositors on the laptop panel. It checks the active VT, graphics
 mode, framebuffer owner, pixel format, geometry and row pitch before writing.
 It leaves VT switching and console driver bindings alone. A configuration
-mismatch skips the copy. The session launcher delays desktop plugins until
-Hyprland starts, then reloads the config with its regular ABI checks.
+mismatch skips the copy.
+
+On the authenticated desktop, Hyprland normally clears its first rendered
+frame while loading the background asynchronously. The temporary
+`login-background` plugin loads the same `wall0.png` into Hyprland's background
+texture before drawing that frame and skips the startup zoom and fade. When
+the `session-transition` layer maps, the config reloads to unload the plugin
+and enable the usual desktop plugins. A two-second timer triggers the reload
+if the layer never appears, including with reduced motion.
+
+Setup installs this plugin in the user's Hyprland plugin directory. To rebuild
+it separately, run `scripts/install_hyprland_plugins.sh --login-only` as the
+desktop user. The next Odyssey login uses it without rebuilding the boot image.
+Missing or incompatible builds fall back to Hyprland's asynchronous background.
+Check `journalctl -b -t odyssey-hyprland -g 'odyssey: desktop wallpaper ready'`
+for the initial texture upload.
 
 The finish service uses Python to watch for the greeter UI process to exit
 for up to five minutes. It then samples tty1's text/graphics mode, display

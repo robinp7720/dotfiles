@@ -74,6 +74,14 @@ elif name == 'cargo':
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text('#!/usr/bin/env bash\nexit 0\n')
         output.chmod(0o755)
+elif name == 'pkg-config':
+    assert args[0] == '--cflags' and 'hyprland' in args
+    print('-I/test/headers')
+elif name == 'c++':
+    assert '-I/test/headers' in args and str(repo / 'tools/greeter/hyprland/login_background.cpp') in args
+    if os.environ.get('SETUP_TEST_FAIL') == 'login-background':
+        sys.exit(21)
+    Path(args[args.index('-o') + 1]).write_text('built background')
 elif name == 'cmake':
     source = repo / 'tools/hymission'
     build = source / 'build-cmake'
@@ -161,7 +169,7 @@ def check(failure='', missing_submodule='', upgrade=False):
             state = base / 'data/tpm-fido/credentials.json'
             state.parent.mkdir(parents=True)
             state.write_text('leave this file alone')
-        for name in ('cargo', 'cmake', 'make', 'git', 'systemctl', 'go', 'cmp', 'pkcheck', 'sudo', 'makepkg'):
+        for name in ('cargo', 'cmake', 'make', 'git', 'systemctl', 'go', 'cmp', 'pkcheck', 'sudo', 'makepkg', 'pkg-config', 'c++'):
             stub = stubs / name
             stub.write_text(stub_source)
             stub.chmod(0o755)
@@ -183,6 +191,7 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert (plugins / 'hymission.so').read_text() == 'previous overview'
             assert (plugins / 'hymission.so.abi').read_text() == 'previous-abi\n'
             assert not (plugins / 'hypr-swipe-events.so').exists()
+            assert not (plugins / 'login-background.so').exists()
             assert not (home / '.local/bin/tpm-fido').exists()
         else:
             assert result.returncode == 0, result.stderr
@@ -197,6 +206,8 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert (home / '.config/Luma/style.css').is_file()
             assert (home / '.config/Luma/style.css').resolve() == repo / 'Luma/style.css'
             assert (plugins / 'hypr-swipe-events.so').is_file()
+            assert (plugins / 'login-background.so').read_text() == 'built background'
+            assert (plugins / 'login-background.so.abi').read_text() == 'test-abi\n'
             assert (plugins / 'hymission.so').read_text() == 'built overview'
             assert (plugins / 'hymission.so.abi').read_text() == 'test-abi\n'
             assert len([line for line in commands if line.startswith('cargo ')]) == 6
@@ -249,7 +260,7 @@ check()
 check(upgrade=True)
 for submodule in ('bar', 'launcher', 'hymission', 'tpm-fido'):
     check(missing_submodule=submodule)
-for failure in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hymission', 'hypr-swipe-events', 'tpm-fido'):
+for failure in ('bar', 'launcher', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'login-background', 'hymission', 'hypr-swipe-events', 'tpm-fido'):
     check(failure=failure)
 print('Setup builds every tool, initializes missing submodules, and preserves installation on build failure.')
 PY

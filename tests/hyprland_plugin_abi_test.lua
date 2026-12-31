@@ -8,8 +8,8 @@ local local_dir = "/test/data/hyprland/plugins/"
 local cache = "/var/cache/hyprpm/test/"
 local current = "current_aq_0.16_hu_0.14_hg_0.6_hc_0.1_hlg_0.6"
 
-local function run(files, version)
-    local loaded = {}
+local function run(files, version, login)
+    local loaded, events = {}, {}
     local function file(contents)
         return {read = function() return contents end, close = function() end}
     end
@@ -22,14 +22,41 @@ local function run(files, version)
         return version and file("Version ABI string: " .. version .. "\n") or nil
     end
     os.getenv = function(key)
+        if login and key == "ODYSSEY_DEFER_PLUGINS" then return "1" end
+        if login and key == "SHELL_TRANSITION_WALLPAPER" then return login.wallpaper end
         return ({HOME = "/test", USER = "test", XDG_DATA_HOME = "/test/data"})[key]
     end
     print = function() end
     hl = {
         plugin = {load = function(path) table.insert(loaded, path) end},
         get_loaded_plugins = function() return {} end,
+        on = function(name, callback) events[name] = callback end,
+        env = function(key, value)
+            assert(key == "ODYSSEY_DEFER_PLUGINS" and value == "0")
+            login.cleared = true
+        end,
+        timer = function(callback, opts)
+            assert(opts.type == "oneshot" and opts.timeout == 2000)
+            events.timeout = callback
+        end,
+        exec_cmd = function(command)
+            assert(command == "/usr/bin/hyprctl reload" and login.cleared)
+            login.reloads = login.reloads + 1
+        end,
     }
     assert(load(source, "plugins.lua"))()
+    if login then
+        events["hyprland.start"]()
+        events["layer.opened"]({namespace = "vigil"})
+        assert(login.reloads == 0, "wait for the curtain")
+        if not login.timeout then
+            events["layer.opened"]({namespace = "session-transition"})
+            assert(login.reloads == 1, "load desktop plugins when the curtain maps")
+            events["layer.opened"]({namespace = "session-transition"})
+        end
+        events.timeout()
+        assert(login.reloads == 1, "reload exactly once even without a curtain")
+    end
     return table.concat(loaded, "\n")
 end
 
@@ -47,6 +74,15 @@ assert(run(files, current) == cache .. "hymission/hymission.so",
     "stale local build must fall back to compatible cache")
 files[local_dir .. "hymission.so.abi"] = current .. "\n"
 files[local_dir .. "hypr-swipe-events.so.abi"] = current .. "\n"
+local background = local_dir .. "login-background.so"
+local wallpaper = "/run/odyssey/background.png"
+files[background] = "binary"
+files[background .. ".abi"] = "old\n"
+assert(run(files, current, {wallpaper = wallpaper, reloads = 0}) == "", "skip stale login plugin")
+files[background .. ".abi"] = current .. "\n"
+assert(run(files, current, {reloads = 0}) == "", "only the shared boot uses wall0")
+assert(run(files, current, {wallpaper = wallpaper, reloads = 0}) == background)
+assert(run(files, current, {wallpaper = wallpaper, timeout = true, reloads = 0}) == background)
 assert(run(files, current) == local_dir .. "hymission.so\n" .. local_dir .. "hypr-swipe-events.so",
     "compatible local plugins must load and take precedence")
 assert(run(files, nil) == "", "unknown running ABI must fail closed")
