@@ -1,0 +1,92 @@
+--- a/src/nd-systemd-helpers.c
++++ b/src/nd-systemd-helpers.c
+@@ -63,2 +63,13 @@
+
++  /* The picker runs in another user service. Match its selected receiver
++   * before forwarding a mode to the virtual monitor helper. */
++  g_autofree gchar *owner_path = g_build_filename (g_get_user_runtime_dir (), "vigil-cast", "owner", NULL);
++  g_autofree gchar *owner = NULL;
++  if (g_file_get_contents (owner_path, &owner, NULL, NULL) && g_str_equal (g_strchomp (owner), uuid))
++    {
++      g_autofree gchar *entry = g_strdup_printf ("VIGIL_CAST_OWNER=%s", uuid);
++      const gchar *env[] = {entry, NULL};
++      g_variant_builder_add (&properties_builder, "(sv)", "Environment", g_variant_new_strv (env, -1));
++    }
++
+   properties = g_variant_builder_end (&properties_builder);
+--- a/src/wfd/wfd-client.c
++++ b/src/wfd/wfd-client.c
+@@ -140,31 +140,34 @@
+
+-#if 0
+-  /* The native resolution reported by some devices is just useless */
+-  if (codec->native)
+-    self->params->selected_resolution = wfd_resolution_copy (codec->native);
+-  else
++  /* Use advertised progressive modes up to Full HD. Prefer 30 Hz for
++   * desktop sharing when the same size is available at multiple rates. */
++  const gchar *owner = g_getenv ("VIGIL_CAST_OWNER");
++  g_autoptr(GList) modes = owner && codec ? wfd_video_codec_get_resolutions (codec) : NULL;
++  WfdResolution fallback = {1920, 1080, 30, FALSE};
++  WfdResolution *best = NULL;
++  gint best_score = 0;
++  for (GList *item = modes; item; item = item->next)
+     {
+-      /* Find a good resolution. */
+-      g_autoptr(GList) resolutions = NULL;
+-      GList *last;
+-
+-      resolutions = wfd_video_codec_get_resolutions (codec);
+-      resolutions = g_list_sort (resolutions, compare_resolutions);
+-      last = g_list_last (resolutions);
+-      if (last)
+-        self->params->selected_resolution = wfd_resolution_copy ((WfdResolution *) last->data);
+-      else
++      WfdResolution *mode = item->data;
++      if (mode->interlaced || mode->width > 1920 || mode->height > 1080)
++        continue;
++      gint score = mode->width * mode->height * 100 - ABS (mode->refresh_rate - 30);
++      if (score > best_score)
+         {
+-#endif
+-  /* Create a standard full HD resolution if everything fails. */
+-  g_warning ("WfdClient: No resolution found, falling back to standard FullHD resolution.");
+-  self->params->selected_resolution = wfd_resolution_new ();
+-  self->params->selected_resolution->width = 1920;
+-  self->params->selected_resolution->height = 1080;
+-  self->params->selected_resolution->refresh_rate = 30;
+-  self->params->selected_resolution->interlaced = FALSE;
+-#if 0
+-}
+-}
+-#endif
++          best = mode;
++          best_score = score;
++        }
++    }
++
++  g_clear_pointer (&self->params->selected_resolution, wfd_resolution_free);
++  self->params->selected_resolution = wfd_resolution_copy (best ? best : &fallback);
++  if (owner && best)
++    {
++      g_autofree gchar *helper = g_build_filename (g_get_home_dir (), ".dotfiles", "scripts", "cast_monitor.sh", NULL);
++      g_autofree gchar *mode = g_strdup_printf ("%dx%d@%d", best->width, best->height, best->refresh_rate);
++      gchar *args[] = {helper, (gchar *) owner, mode, NULL};
++      gint status;
++      if (!g_spawn_sync (NULL, args, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL, &status, NULL) ||
++          !g_spawn_check_wait_status (status, NULL))
++        g_warning ("Could not resize CAST-1 to %s", mode);
++    }
+   g_debug ("selected resolution %i, %i @%i", self->params->selected_resolution->width, self->params->selected_resolution->height, self->params->selected_resolution->refresh_rate);
+--- a/src/wfd/wfd-video-codec.c
++++ b/src/wfd/wfd-video-codec.c
+@@ -16,3 +16,3 @@
+   {1920, 1080, 60, TRUE},
+-  {1290,  720, 25, FALSE},
++  {1280,  720, 25, FALSE},
+   {1280,  720, 50, FALSE},
+@@ -438,3 +438,3 @@
+ {
+-  guint16 cae_sup, vesa_sup, hh_sup;
++  guint32 cae_sup, vesa_sup, hh_sup;
+   guint32 slice_enc_params;

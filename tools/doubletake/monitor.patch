@@ -1,0 +1,32 @@
+--- a/cmd/doubletake/main.go
++++ b/cmd/doubletake/main.go
+@@ -13,0 +14 @@
++	"os/exec"
+@@ -624,0 +626,23 @@
++	// Vigil owns the virtual output. Create it after pairing, before the
++	// Wayland picker, then synchronize with the final encoder canvas.
++	monitor := os.Getenv("VIGIL_CAST_MONITOR")
++	configureMonitor := func(width, height int) error {
++		if monitor == "" || *videoSource != "" {
++			return nil
++		}
++		mode := fmt.Sprintf("%dx%d@%d", width, height, *fps)
++		cmd := exec.Command(monitor, os.Getenv("VIGIL_CAST_OWNER"), mode)
++		cmd.Stderr = os.Stderr
++		if err := cmd.Run(); err != nil {
++			return fmt.Errorf("configure CAST-1 at %s: %w", mode, err)
++		}
++		return nil
++	}
++	width, height := info.MirrorSize()
++	if width == 0 || height == 0 {
++		// Some receivers don't supply a display until SETUP.
++		width, height = 1280, 720
++	}
++	if err := configureMonitor(width, height); err != nil {
++		log.Fatal(err)
++	}
+@@ -662,0 +687,3 @@
++		}
++		if err := configureMonitor(width, height); err != nil {
++			return airplay.VideoPreparationResult{}, err

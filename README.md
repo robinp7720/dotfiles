@@ -284,6 +284,12 @@ Controls also finds the page when you search for **AirPlay** or **Cast**.
 Only one session runs at a time. Reopen Cast to stop it before switching
 receivers.
 
+On Hyprland, casting creates **CAST-1** to the right of your desktop. Select
+it under **Monitors** in the screen picker. The local senders size it to
+the negotiated video stream during setup. The session keeps that mode
+through Hyprland reloads and removes its output on cancellation, failure
+or disconnect. An existing output named `CAST-1` is left alone.
+
 #### AirPlay
 
 Install [Doubletake 0.7](https://github.com/omarroth/doubletake/releases/tag/v0.7.0)
@@ -303,8 +309,13 @@ Install [Doubletake 0.7](https://github.com/omarroth/doubletake/releases/tag/v0.
 3. For sound, select **doubletake** in Vigil's audio outputs. Reopen Cast
    and choose **Stop casting** to end sharing and remove the virtual monitor.
 
-For MacBook Air model `MacBookAir8,1`, use the
-[local Doubletake build](tools/doubletake/build.sh). This model advertises
+The [local Doubletake build](tools/doubletake/build.sh) creates the monitor
+after pairing, just before the picker opens. It starts with the advertised
+mirroring size, then applies the final width, height and frame rate before
+encoding. Rebuild older local copies to enable this callback. The packaged
+sender uses a fixed 1080p monitor.
+
+The local build also fixes MacBook Air model `MacBookAir8,1`. This model advertises
 PTP clock synchronization but can reject the session during setup. The patch
 starts with NTP for this model and keeps the usual negotiation for other
 receivers. A failed clock setup can surface as an HTTP 400 audio error
@@ -344,8 +355,10 @@ is absent.
    The similarly named `PHILIPS_TV_` Chromecast entry lacks the receiver
    used for desktop video.
 3. Share **CAST-1** under **Monitors** in the screen picker and accept
-   the TV prompt. Hyprland places it to the right at 1920×1080, 30 Hz.
-   The notification shows its workspace number.
+   the TV prompt. The picker starts at 1920×1080, 30 Hz. The local Miracast
+   helper then chooses an advertised progressive mode up to 1080p and
+   resizes the same output. Chromecast uses a fixed 1080p stream.
+   The notification shows the workspace number.
 4. Drag windows to the right or use **Super+Shift+number** to send a
    window to the indicated workspace. For TV audio, select the receiver
    in Vigil's audio outputs.

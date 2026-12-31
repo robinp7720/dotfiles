@@ -52,7 +52,9 @@ if [[ -z "$airplay" && "$(busctl --user call org.freedesktop.DBus /org/freedeskt
   fail "Close GNOME Network Displays before starting a virtual monitor."
 fi
 
-output=""
+monitor="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/cast_monitor.sh"
+state="$XDG_RUNTIME_DIR/vigil-cast"
+owner=""
 stream=""
 group_stopped=0
 cleanup() {
@@ -65,8 +67,18 @@ cleanup() {
   if [[ -n "$stream" ]]; then
     systemctl --user stop --no-block "$stream" || true
   fi
-  if [[ -n "$output" ]]; then
-    hyprctl output remove "$output" >/dev/null || notify-send "Network display" "Could not remove $output."
+  if [[ -n "$owner" ]]; then
+    exec 8>"$state/lock"
+    flock 8
+    if [[ -f "$state/owner" && "$(<"$state/owner")" == "$owner" ]]; then
+      rm -f -- "$state/owner"
+      if [[ -f "$state/mode" ]]; then
+        rm -f -- "$state/mode"
+        if [[ "$(hyprctl output remove CAST-1)" != ok ]]; then
+          notify-send "Network display" "Could not remove CAST-1." || true
+        fi
+      fi
+    fi
   fi
 }
 
@@ -80,30 +92,18 @@ if [[ -n "${NOTIFY_SOCKET:-}" ]]; then
   trap 'group_stopped=1; exit 0' TERM
 fi
 
+unset VIGIL_CAST_MONITOR VIGIL_CAST_OWNER
 if is_hyprland_session; then
-  name=CAST-1
-  monitors="$(hyprctl -j monitors all)" || fail "Cannot reach Hyprland."
-  if jq -e --arg name "$name" 'any(.[]; .name == $name)' <<< "$monitors" >/dev/null; then
-    fail "$name already exists. Leave it in place or remove it before casting."
-  fi
-
-  [[ "$(hyprctl output create headless "$name")" == ok ]] ||
-    fail "Hyprland could not create $name."
-  output="$name"
-
-  # Wait for hotplug before the portal enumerates monitors.
-  for _ in {1..40}; do
-    workspace="$(hyprctl -j monitors | jq -r --arg name "$output" \
-      '.[] | select(.name == $name) | .activeWorkspace.name // empty')"
-    [[ -n "$workspace" ]] && break
-    sleep 0.05
-  done
-  [[ -n "$workspace" ]] || fail "$output did not become ready."
-
-  if [[ -n "$receiver$airplay" ]]; then
-    notify-send "Cast workspace $workspace" "Share $output in the monitor picker. Open Cast in Vigil to stop." || true
+  install -d -m700 "$state"
+  owner="${receiver:-$$}"
+  rm -f -- "$state/mode"
+  printf '%s\n' "$owner" > "$state/owner"
+  if [[ -n "$airplay" && "$sender" == vigil-doubletake ]]; then
+    # Pair first. The sender requests the initial and final modes in order.
+    export VIGIL_CAST_MONITOR="$monitor" VIGIL_CAST_OWNER="$owner"
   else
-    notify-send "Cast workspace $workspace" "Share $output in the monitor picker, then choose the receiver. Close GNOME Network Displays to remove $output." || true
+    # Network Displays opens its picker before Miracast negotiation.
+    "$monitor" "$owner" 1920x1080@30 || fail "Could not prepare CAST-1."
   fi
 fi
 

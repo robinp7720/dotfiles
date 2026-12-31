@@ -12,6 +12,7 @@ echo "70d98c7ee0f5a57351dd2207fc76db27a89db159dbb34f5ab337b4788409382d  $archive
 tar -xzf "$archive" -C "$work"
 cd "$work/doubletake-$version"
 patch -p1 < "$dir/macbook-air.patch"
+patch -p1 < "$dir/monitor.patch"
 go test -tags fdk_aac ./internal/airplay -run 'TestMacBookAirTiming|TestReceiverCompatibility|TestSetupMirrorNoAudio'
 make doubletake VERSION="v$version-vigil" COMMIT=3c768321b21e
 mkdir -p "$dir/target"
