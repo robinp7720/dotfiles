@@ -10,6 +10,7 @@ return {
         "cmake",
         "cpp",
         "css",
+        "haskell",
         "html",
         "javascript",
         "json",
@@ -23,6 +24,7 @@ return {
         "tsx",
         "typescript",
         "typst",
+        "vala",
         "vim",
         "vimdoc",
         "yaml",
@@ -34,6 +36,8 @@ return {
         "cmake",
         "cpp",
         "css",
+        "haskell",
+        "help",
         "html",
         "javascript",
         "javascriptreact",
@@ -42,11 +46,13 @@ return {
         "markdown",
         "python",
         "rust",
+        "sh",
         "tex",
         "toml",
         "typescript",
         "typescriptreact",
         "typst",
+        "vala",
         "vim",
         "vimdoc",
         "yaml",
@@ -61,11 +67,14 @@ return {
       vim.api.nvim_create_autocmd("FileType", {
         group = vim.api.nvim_create_augroup("treesitter_start", { clear = true }),
         pattern = opts.filetypes,
-        callback = function()
-          pcall(vim.treesitter.start)
-          pcall(function()
-            vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
-          end)
+        callback = function(event)
+          local lang = vim.treesitter.language.get_lang(event.match)
+          if not lang or not pcall(vim.treesitter.start, event.buf, lang) then
+            return
+          end
+          if vim.treesitter.query.get(lang, "indents") then
+            vim.bo[event.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+          end
         end,
       })
 

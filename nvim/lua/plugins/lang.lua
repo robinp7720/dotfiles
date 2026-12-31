@@ -21,9 +21,9 @@ return {
     "vigoux/LanguageTool.nvim",
     ft = { "tex", "markdown", "text" },
     init = function()
-      local jar = "/usr/share/java/languagetool/languagetool-server.jar"
-      if vim.fn.filereadable(jar) == 1 then
-        vim.g.languagetool_server_jar = jar
+      -- Arch's launcher includes the language modules on the Java classpath.
+      if vim.fn.executable("languagetool") == 1 then
+        vim.g.languagetool_server_command = "languagetool --http"
       end
     end,
   },
@@ -47,6 +47,7 @@ return {
       follow_cursor = true,
       dependencies_bin = {
         tinymist = "tinymist",
+        websocat = vim.fn.executable("websocat") == 1 and "websocat" or nil,
       },
     },
   },

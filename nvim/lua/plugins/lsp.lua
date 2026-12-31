@@ -1,7 +1,11 @@
 local lsp_servers = {
   bashls = {},
   clangd = {},
-  hls = {},
+  hls = {
+    settings = {
+      haskell = { plugin = { semanticTokens = { globalOn = true } } },
+    },
+  },
   jsonls = {},
   lua_ls = {
     settings = {
@@ -15,7 +19,6 @@ local lsp_servers = {
   marksman = {},
   pyright = {},
   rust_analyzer = {},
-  taplo = {},
   texlab = {},
   tinymist = {
     settings = {
@@ -24,6 +27,7 @@ local lsp_servers = {
       formatterProseWrap = true,
     },
   },
+  tombi = {},
   ts_ls = {},
   vala_ls = {},
   vimls = {},
@@ -38,10 +42,11 @@ local mason_servers = {
   "marksman",
   "pyright",
   "rust_analyzer",
-  "taplo",
   "texlab",
   "tinymist",
+  "tombi",
   "ts_ls",
+  "vala_ls",
   "vimls",
   "yamlls",
 }
@@ -95,7 +100,6 @@ return {
         },
       })
 
-      require("mason").setup()
       require("mason-lspconfig").setup({
         ensure_installed = mason_servers,
         automatic_enable = false,
@@ -173,6 +177,8 @@ return {
     event = { "BufReadPost", "BufWritePost", "InsertLeave" },
     config = function()
       local lint = require("lint")
+      -- ChkTeX returns a nonzero status for ordinary document diagnostics.
+      lint.linters.chktex.ignore_exitcode = true
       lint.linters_by_ft = {
         javascript = { "eslint_d" },
         javascriptreact = { "eslint_d" },
