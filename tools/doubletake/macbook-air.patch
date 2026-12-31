@@ -1,0 +1,32 @@
+--- a/internal/airplay/compatibility.go
++++ b/internal/airplay/compatibility.go
+@@ -115,4 +115,6 @@
+-	// The sender gates PTP on both feature 41 and SourceVersion 354.54.6. PTP is
+-	// meaningful here only after pair-verify actually encrypted the control
+-	// channel. Receivers which advertise PTP but decline it during SETUP are
+-	// handled from that protocol response rather than by model or version rules.
++	// MacBookAir8,1 advertises PTP but can reject control SETUP and
++	// leave the receiver busy when the normal NTP retry arrives. Start
++	// with NTP for this model so it can probe the sender immediately.
++	if info.Model == "MacBookAir8,1" {
++		return policy, nil
++	}
+--- a/internal/airplay/compatibility_test.go
++++ b/internal/airplay/compatibility_test.go
+@@ -423,0 +424,16 @@
++
++func TestMacBookAirTiming(t *testing.T) {
++	info := receiverWithFeatures(featurePTP, featureAudioStreamConnectionSetup)
++	info.SourceVersion = "775.3.1"
++	info.Model = "MacBookAir8,1"
++	for _, audio := range []bool{false, true} {
++		got, err := compatibilityForReceiver(&info, true, audio)
++		if err != nil || got.timing != timingProtocolNTP {
++			t.Fatalf("audio=%t: got timing %q and error %v, want NTP", audio, got.timing, err)
++		}
++	}
++	info.Model = "Mac17,2"
++	if got := mustCompatibility(t, &info, true); got.timing != timingProtocolPTP {
++		t.Fatalf("other Mac timing = %q, want PTP", got.timing)
++	}
++}

@@ -22,7 +22,12 @@ if [[ "${1:-}" == --airplay ]]; then
     (( 10#$octet <= 255 )) || fail "Invalid AirPlay address."
   done
   [[ -n "${WAYLAND_DISPLAY:-}" ]] || fail "AirPlay requires a Wayland screen picker."
-  if ! command -v doubletake >/dev/null || ! command -v pinentry-qt >/dev/null; then
+  # Prefer the private sender with the MacBook Air timing fix.
+  sender=doubletake
+  if command -v vigil-doubletake >/dev/null; then
+    sender=vigil-doubletake
+  fi
+  if ! command -v "$sender" >/dev/null || ! command -v pinentry-qt >/dev/null; then
     fail "Install Doubletake 0.7 and pinentry for AirPlay."
   fi
   airplay="$2"
@@ -121,8 +126,8 @@ if [[ -n "$airplay" ]]; then
   unset DOUBLETAKE_CODE
   systemd-notify --ready
   coproc SENDER {
-    exec doubletake -target "$airplay" -port "$3" -device-id "$4" -creds "$creds" \
-      -audio-source output -port-range 60000-60010 9>&-
+    exec "$sender" -target "$airplay" -port "$3" -device-id "$4" -creds "$creds" \
+      -audio-source output -port-range 60000-60002 9>&-
   }
   child_pid=$SENDER_PID
   input=${SENDER[1]}
@@ -143,7 +148,7 @@ if [[ -n "$airplay" ]]; then
   status=0
   wait "$child_pid" || status=$?
   unset child_pid
-  (( status == 0 )) || fail "AirPlay ended. Check receiver access, pairing and screen selection."
+  (( status == 0 )) || fail "AirPlay failed. Check receiver access and UDP ports 60000–60002. See journalctl --user -u vigil-cast.service."
   exit 0
 fi
 

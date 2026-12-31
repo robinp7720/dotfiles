@@ -6,7 +6,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cast="$root/scripts/cast_display.sh"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
-export PATH="$work:$PATH" XDG_RUNTIME_DIR="$work" LOG="$work/actions"
+export PATH="$work:/usr/bin:/bin" XDG_RUNTIME_DIR="$work" LOG="$work/actions"
 export XDG_CURRENT_DESKTOP=Hyprland
 unset HYPRLAND_INSTANCE_SIGNATURE NOTIFY_SOCKET
 
@@ -146,7 +146,7 @@ echo '{"tv":{"pairing_id":"paired","restore_token":"old-screen"}}' > "$creds"
 cat > "$work/doubletake" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-echo "doubletake $*" >> "$LOG"
+echo "${0##*/} $*" >> "$LOG"
 [[ -z "${DOUBLETAKE_CODE:-}" ]]
 if [[ "${PAIR:-}" == 1 ]]; then
   printf 'Enter the PIN shown on the receiver: '
@@ -181,13 +181,15 @@ diff -u - "$LOG" <<EXPECTED
 output create headless CAST-1
 -j monitors
 --ready
-doubletake -target 192.0.2.1 -port 7001 -device-id AA:BB:CC:DD:EE:FF -creds $creds -audio-source output -port-range 60000-60010
+doubletake -target 192.0.2.1 -port 7001 -device-id AA:BB:CC:DD:EE:FF -creds $creds -audio-source output -port-range 60000-60002
 paired
 output remove CAST-1
 EXPECTED
 
 : > "$LOG"
+ln -s doubletake "$work/vigil-doubletake"
 XDG_CURRENT_DESKTOP=niri "$cast" "${target[@]}"
+grep -q '^vigil-doubletake -target .* -port-range 60000-60002$' "$LOG"
 if grep -q CAST-1 "$LOG"; then exit 1; fi
 if RESULT=1 "$cast" "${target[@]}"; then exit 1; fi
 [[ "$(tail -1 "$LOG")" == 'output remove CAST-1' ]]

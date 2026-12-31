@@ -303,9 +303,32 @@ Install [Doubletake 0.7](https://github.com/omarroth/doubletake/releases/tag/v0.
 3. For sound, select **doubletake** in Vigil's audio outputs. Reopen Cast
    and choose **Stop casting** to end sharing and remove the virtual monitor.
 
-The helper reserves UDP ports 60000–60010 for AirPlay timing and audio.
-If a receiver needs inbound traffic, restrict access to that receiver's
-address. The helper leaves firewall rules unchanged.
+For MacBook Air model `MacBookAir8,1`, use the
+[local Doubletake build](tools/doubletake/build.sh). This model advertises
+PTP clock synchronization but can reject the session during setup. The patch
+starts with NTP for this model and keeps the usual negotiation for other
+receivers. A failed clock setup can surface as an HTTP 400 audio error
+even during a silent stream.
+
+With Go 1.25 or newer, Make, patch, GStreamer and libfdk-aac installed,
+run these commands from the dotfiles root. Vigil prefers `vigil-doubletake`
+on the user service path and falls back to `doubletake`.
+
+```bash
+tools/doubletake/build.sh
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/tools/doubletake/target/vigil-doubletake" "$HOME/.local/bin/vigil-doubletake"
+```
+
+The sender uses UDP 60000–60002 for timing and audio. On this laptop
+`public-mdns` allows inbound traffic on those three ports permanently.
+The helper makes no firewall changes when starting or stopping a cast.
+To apply the same rule on another machine after reviewing the zone, run
+
+```bash
+sudo firewall-cmd --permanent --zone=public-mdns --add-port=60000-60002/udp
+sudo firewall-cmd --zone=public-mdns --add-port=60000-60002/udp
+```
 
 #### Miracast and Chromecast
 
@@ -342,9 +365,10 @@ AirPlay and Chromecast discovery use Avahi and mDNS. The optional
 [NetworkManager dispatcher](networkmanager/wifi_mdns.sh) assigns the
 existing `public-mdns` zone to Wi-Fi client profiles using the public or
 default zone when they connect. It preserves custom zones. This machine's
-`public-mdns` zone allows the same services as `public` plus mDNS, including
-on public Wi-Fi. Other devices on a shared network can discover locally
-advertised services. Network isolation can still prevent casting.
+`public-mdns` zone allows the same services as `public` plus mDNS and
+the three AirPlay UDP ports, including on public Wi-Fi. Other devices on
+a shared network can discover locally advertised services. Network
+isolation can still prevent casting.
 
 To opt in on another machine, first review the two zones and ensure
 `public-mdns` exists. Install the hook with
