@@ -188,6 +188,7 @@ test_shared_lock_launcher() {
   ALBUM_ART_UPDATE_BIN="$bin_dir/noop" \
     "$ROOT_DIR/scripts/session_lock.sh"
 
+  assert_contains "$log" "pkill --signal USR1 --require-handler --env WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} -u $(id -u) -x vigil-auth"
   assert_contains "$log" 'local-ai cancel'
   assert_contains "$log" 'vigil control-center close'
   grep -Fxq "hyprlock --config $runtime_config --no-fade-in" "$log" ||

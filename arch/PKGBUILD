@@ -1,7 +1,7 @@
 # The checkout stays editable. This package owns only the dependency graph.
 pkgname=robin-dotfiles-meta
 pkgver=1
-pkgrel=1  # Bump when changing dependencies so pacman --needed picks them up.
+pkgrel=2  # Bump when changing dependencies so pacman --needed picks them up.
 pkgdesc="Build and runtime dependencies for Robin's Hyprland desktop"
 arch=(any)
 url="https://github.com/robinp7720/dotfiles"
@@ -19,7 +19,7 @@ depends=(
   xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils
   greetd python python-gobject gdk-pixbuf2 adwaita-icon-theme
   networkmanager nm-connection-editor bluez bluez-utils power-profiles-daemon
-  systemd dbus polkit-gnome gnome-keyring gcr-4 openssh kdeconnect
+  systemd dbus polkit gnome-keyring gcr-4 openssh kdeconnect
   pipewire pipewire-pulse wireplumber libpulse
 
   # Startup applications, shortcuts, theme and shell helpers.
@@ -33,6 +33,7 @@ optdepends=(
   'rust: build desktop tools when no external Rust toolchain is available'
   'go: build the optional TPM authenticator'
   'zsh-autosuggestions: shell suggestions without a custom Oh My Zsh plugin'
+  'polkit-gnome: alternative authentication agent for manual rollback'
   'niri: alternate Wayland session'
   'xorg-server: X11 sessions'
   'xorg-xinit: launch X11 sessions from the greeter'

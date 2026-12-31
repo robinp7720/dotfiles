@@ -94,6 +94,15 @@ Selected device rows use a
 leading accent, and power profiles use an inset underline. Use window-scoped
 selectors so GTK button defaults cannot override transparent navigation buttons.
 
+## Authentication
+
+The Vigil companion anchors a 400 px opaque panel to the top right of the
+focused output, directly below the 44 px rail. Use the same Matugen roles as
+Quick Settings in `bar/auth.css`, a 20 px content inset and a 2 px accent on
+the top edge and focused field. The rail shows a temporary shield on that
+output. The prompt takes keyboard focus immediately and scrolls long request
+details independently of the response field.
+
 ## Greeter
 
 The Rust/GTK4 shell greeter uses a 440 logical-pixel opaque panel attached to the

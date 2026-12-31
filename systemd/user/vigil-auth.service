@@ -1,0 +1,11 @@
+[Unit]
+Description=Vigil Polkit authentication companion
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+Environment=GDK_BACKEND=wayland
+ExecStart=%h/.local/bin/vigil-auth
+Restart=on-failure
+RestartSec=2
+LimitCORE=0

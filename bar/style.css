@@ -2565,3 +2565,13 @@ window.control-center-window .battery-summary {
   color: @cockpit_text;
   font-size: 12px;
 }
+
+/* Only visible while the separate Polkit agent owns this output's bus name. */
+.bar-root .auth-indicator {
+  background: mix(@cockpit_shell, @primary, 0.14);
+  color: @primary;
+  padding: 0 10px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}

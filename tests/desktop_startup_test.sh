@@ -16,9 +16,10 @@ for path, command in (
     ('hypr/hyprland-config/startup.lua', 'hl.exec_cmd("Luma --background")'),
     ('niri/config.kdl', 'spawn-at-startup "Luma" "--background"'),
 ):
+    assert 'polkit-gnome' not in (root / path).read_text()
     assert (root / path).read_text().count(command) == 1, path
 services = {
-    'vigil.service', 'awww-daemon.service', 'awww-wallpaper.service',
+    'vigil.service', 'vigil-auth.service', 'awww-daemon.service', 'awww-wallpaper.service',
     'hypridle.service', 'cliphist.service',
 }
 mock = '''#!/usr/bin/env python3
@@ -89,14 +90,18 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         executable.write_text(mock)
         executable.chmod(0o755)
 
-    def run(compositor, fail='', missing='', loaded=len(services)):
+    loginctl = bin_dir / 'loginctl'
+    loginctl.write_text('#!/bin/sh\n[ "$1" = show-user ] && echo 77\n')
+    loginctl.chmod(0o755)
+
+    def run(compositor, fail='', missing='', loaded=len(services), session_id='42'):
         state_path = temp / 'state.json'
         state_path.write_text(json.dumps({'calls': [], 'rate_limited': bool(loaded), 'loaded': loaded}))
         env = dict(os.environ)
         env.pop('DISPLAY', None)  # Optional, absent in some Wayland sessions.
         env.update(
             PATH=f'{bin_dir}:{env["PATH"]}',
-            XDG_SESSION_CLASS='user',
+            XDG_SESSION_CLASS='user', XDG_SESSION_ID=session_id,
             STARTUP_TEST_STATE=str(state_path), STARTUP_TEST_FAIL=fail,
             WAYLAND_DISPLAY='wayland-new', XDG_CURRENT_DESKTOP=compositor, BROWSER='firefox',
             SSH_AUTH_SOCK='/run/user/1234/gcr/ssh',
@@ -125,6 +130,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         imported = state['environment']
         assert imported['BROWSER'] == 'firefox', imported
         assert imported['SSH_AUTH_SOCK'] == '/run/user/1234/gcr/ssh', imported
+        assert imported['XDG_SESSION_ID'] == (session_id or '77'), imported
         assert imported['XDG_SESSION_CLASS'] == 'user', imported
         assert imported['WAYLAND_DISPLAY'] == 'wayland-new', imported
         assert 'DISPLAY' not in imported, imported
@@ -140,7 +146,7 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
         ('hyprland', 'HYPRLAND_INSTANCE_SIGNATURE'), ('niri', 'NIRI_SOCKET'),
     ):
         run(compositor)
-        run(compositor, loaded=0)
+        run(compositor, loaded=0, session_id='')
         run(compositor, loaded=2)
         run(compositor, fail='transition')  # Cosmetic failure must not prevent login.
         for fail in ('dbus', 'import-environment', 'list-units', 'reset-failed'):

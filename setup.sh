@@ -92,7 +92,7 @@ for tool in bar launcher; do
   fi
 done
 
-for tool in bar launcher kite tv-mode greeter wallpaper-adapter; do
+for tool in bar launcher vigil-auth kite tv-mode greeter wallpaper-adapter; do
   echo "Building $tool (release)"
   cargo build --release --locked --bins \
     --manifest-path "$DIR/tools/$tool/Cargo.toml" \
@@ -130,6 +130,7 @@ mkdir -p "$HOME/.local/bin"
 link_path "$DIR/scripts/launch_kitty.sh" "$HOME/.local/bin/kitty"
 link_path "$DIR/scripts/preview.sh" "$HOME/.local/bin/preview"
 link_binary bar vigil
+link_binary vigil-auth vigil-auth
 link_binary launcher Luma
 link_binary launcher luma-mail-eds
 link_binary kite kite-mail

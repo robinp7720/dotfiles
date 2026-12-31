@@ -74,10 +74,31 @@ fresh machine, enable `greetd.service` only if you intend to use it as the
 display manager. See [the greeter guide](tools/greeter/README.md) for
 previews and rollback.
 
+### Desktop authentication
+
+Hyprland and Niri start `vigil-auth.service` through the shared desktop startup
+script. This GTK4 Polkit agent handles system authorization and TPM passkey
+verification. SSH, keyring, login and terminal sudo prompts keep their own
+handlers. The bar only watches for a per-output session bus name and can restart
+without closing the prompt.
+
+The agent reads `~/.config/vigil/auth.css` and the Matugen palette on each
+request. Press Enter to submit or Escape to cancel. Details shows the Polkit
+action and any supplied program and command line. The agent declines overlapping
+requests and cancels a pending conversation when the session lock script runs
+or its output disconnects.
+
+After upgrading an existing session, log out and back in to switch agents.
+Check registration failures with `journalctl --user -u vigil-auth.service`.
+For a temporary rollback with `polkit-gnome` installed, stop the companion with
+`systemctl --user stop vigil-auth.service`, then run
+`/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1` from the session.
+Only one Polkit agent can register for the same login.
+
 ### TPM passkeys
 
-On machines with `/dev/tpmrm0`, the dependency installer includes Go, Polkit
-and `tpm2-tss`. Setup builds the [tpm-fido fork](https://github.com/robinp7720/tpm-fido)
+On machines with `/dev/tpmrm0`, the dependency installer adds Go and
+`tpm2-tss`. Setup builds the [tpm-fido fork](https://github.com/robinp7720/tpm-fido)
 from `tools/tpm-fido` and links it at `~/.local/bin/tpm-fido`. Run
 `./setup.sh --tpm-fido-only` to update just the authenticator. Set
 `INSTALL_TPM_FIDO=0` to skip it or `INSTALL_TPM_FIDO=1` to stage it before
@@ -179,6 +200,7 @@ Restart the session after initial installation. When migrating an existing Hyprl
 - `tools/bar`, `tools/launcher` — Vigil and Luma Git submodules
 - `tools/hymission` — Git submodule with the Mission Control overview plugin fork
 - `tools/logiops` — Git submodule with the Logitech device support fork; built and installed separately from `setup.sh`
+- `tools/vigil-auth` — GTK4 Polkit agent with a separate user service
 - `tools/kite` — GTK 4 mail client, desktop entry and icon
 - `tools/wallpaper-adapter` — Luma integration for awww and Matugen
 - `tools/tv-mode` — controller-first couch-session tool

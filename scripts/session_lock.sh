@@ -20,6 +20,9 @@ locker_running() {
 }
 
 close_transient_surfaces() {
+  # Cancel any pending Polkit conversation before the locker captures the desktop.
+  pkill --signal USR1 --require-handler --env "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}" \
+    -u "$(id -u)" -x vigil-auth >/dev/null 2>&1 || true
   local-ai cancel >/dev/null 2>&1 || true
   if [[ -n "$VIGIL_BIN" ]]; then
     "$VIGIL_BIN" control-center close >/dev/null 2>&1 || true

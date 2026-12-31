@@ -36,7 +36,7 @@ if [[ ! -r "$custom" ]]; then
   extras+=(zsh-autosuggestions)
 fi
 if [[ "$tpm_fido" == 1 ]]; then
-  extras+=(polkit tpm2-tss)
+  extras+=(tpm2-tss)
   if ! command -v go >/dev/null; then extras+=(go); fi
 fi
 

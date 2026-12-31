@@ -11,6 +11,7 @@ unset ZSH_CUSTOM
 mkdir -p "$HOME" "$work/bin" "$TMPDIR"
 installer="$root/install_dependencies.sh"
 source "$root/arch/PKGBUILD"
+[[ " ${depends[*]} " == *" polkit "* ]]
 
 cat > "$work/bin/stub" <<'STUB'
 #!/usr/bin/env bash
@@ -70,7 +71,7 @@ if grep -Eq '^(sudo|makepkg|git|go) ' "$LOG"; then exit 1; fi
 mkdir "$work/minimal"
 ln -s /usr/bin/{bash,dirname} "$work/minimal/"
 ln -s "$work/bin/"{pacman,sudo,makepkg,git} "$work/minimal/"
-bootstrap="base-devel rust zsh-autosuggestions polkit tpm2-tss go"
+bootstrap="base-devel rust zsh-autosuggestions tpm2-tss go"
 if PATH="$work/minimal" INSTALL_TPM_FIDO=1 DECLINE=1 MISSING="$bootstrap" "$installer"; then exit 1; fi
 grep -Fxq "sudo pacman -S --needed $bootstrap" "$LOG"
 if grep -Eq '^(makepkg|git) ' "$LOG"; then exit 1; fi
@@ -95,7 +96,7 @@ grep -Fxq "pacman -T ${depends[*]}" "$LOG"
 
 : > "$LOG"
 INSTALL_TPM_FIDO=1 "$installer"
-grep -Fxq "pacman -T ${depends[*]} polkit tpm2-tss" "$LOG"
+grep -Fxq "pacman -T ${depends[*]} tpm2-tss" "$LOG"
 grep -Fxq 'go version' "$LOG"
 if grep -Eq '^(sudo|makepkg|git) ' "$LOG"; then exit 1; fi
 : > "$LOG"

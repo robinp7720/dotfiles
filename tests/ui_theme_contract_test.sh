@@ -115,6 +115,11 @@ assert_contains bar/style.css \
 assert_contains bar/style.css \
   'button.system-module {'
 assert_not_contains bar/style.css '@surface'
+assert_contains bar/style.css '.bar-root .auth-indicator {'
+assert_contains bar/auth.css 'background: @cockpit_shell;'
+assert_contains bar/auth.css 'border-top: 2px solid @primary;'
+assert_contains bar/auth.css 'box-shadow: inset 0 0 0 2px @primary;'
+assert_contains tools/vigil-auth/src/ui.rs 'window.set_margin(Edge::Top, 44);'
 
 # Warm launcher and TV sessions follow wallpaper-driven theme changes.
 assert_contains tools/launcher/src/ui/theme.rs 'monitor_file('
