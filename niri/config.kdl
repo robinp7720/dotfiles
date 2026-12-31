@@ -421,6 +421,7 @@ binds {
     Mod+X hotkey-overlay-title="Open a Terminal: kitty" { spawn "~/.dotfiles/scripts/launch_kitty.sh"; }
     Mod+Q hotkey-overlay-title="Open a Terminal: kitty" { spawn "~/.dotfiles/scripts/launch_kitty.sh"; }
     Mod+B hotkey-overlay-title="Toggle Quick Settings" { spawn "vigil" "control-center" "toggle"; }
+    Mod+Shift+T hotkey-overlay-title="Cast to a Network Display" { spawn "~/.dotfiles/scripts/cast_display.sh"; }
     Mod+Shift+N hotkey-overlay-title="Toggle Notification Inbox" { spawn "vigil" "control-center" "toggle" "--context" "notifications"; }
     Mod+Space hotkey-overlay-title="Search Apps, Files and Actions" { spawn "Luma" "--toggle"; }
     Mod+Tab hotkey-overlay-title="Search Open Windows" { spawn "Luma" "--mode" "windows" "--toggle"; }

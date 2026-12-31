@@ -4,6 +4,7 @@ hl.bind("SUPER + X", hl.dsp.exec_cmd("~/.dotfiles/scripts/launch_kitty.sh"), { d
 hl.bind("SUPER + Q", hl.dsp.exec_cmd("~/.dotfiles/scripts/launch_kitty.sh"), { description = "Open a terminal" })
 hl.bind("SUPER + B", hl.dsp.exec_cmd("vigil control-center toggle"), { description = "Toggle quick settings" })
 hl.bind("SUPER + T", hl.dsp.exec_cmd("tv-mode start"), { description = "Start TV mode" })
+hl.bind("SUPER + SHIFT + T", hl.dsp.exec_cmd("~/.dotfiles/scripts/cast_display.sh"), { description = "Cast a virtual monitor to a network display" })
 hl.bind("SUPER + W", hl.dsp.window.close(), { description = "Close window" })
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("Luma --toggle"), { description = "Search apps files and actions" })
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("Luma --mode windows --toggle"), { description = "Search open windows" })

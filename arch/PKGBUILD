@@ -1,7 +1,7 @@
 # The checkout stays editable. This package owns only the dependency graph.
 pkgname=robin-dotfiles-meta
 pkgver=1
-pkgrel=2  # Bump when changing dependencies so pacman --needed picks them up.
+pkgrel=3  # Bump when changing dependencies so pacman --needed picks them up.
 pkgdesc="Build and runtime dependencies for Robin's Hyprland desktop"
 arch=(any)
 url="https://github.com/robinp7720/dotfiles"
@@ -35,6 +35,7 @@ optdepends=(
   'zsh-autosuggestions: shell suggestions without a custom Oh My Zsh plugin'
   'polkit-gnome: alternative authentication agent for manual rollback'
   'niri: alternate Wayland session'
+  'gnome-network-displays: cast to Miracast and Chromecast receivers'
   'xorg-server: X11 sessions'
   'xorg-xinit: launch X11 sessions from the greeter'
   'swaylock: emergency fallback for Hyprlock'

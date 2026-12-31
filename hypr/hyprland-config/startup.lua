@@ -20,6 +20,9 @@ else
     hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 end
 
+-- Only present while the network display picker is running.
+hl.monitor({ output = "CAST-1", mode = "1920x1080@30", position = "auto-right", scale = 1 })
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("~/.dotfiles/scripts/start_desktop_services.sh hyprland")
     hl.exec_cmd("Luma --background")

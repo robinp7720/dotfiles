@@ -241,6 +241,7 @@ Restart the session after initial installation. When migrating an existing Hyprl
 | `Super+Shift+N` | Toggle the notification inbox |
 | `Super+L` | Lock through the shared session-lock lifecycle |
 | `Super+T` | Start TV mode |
+| `Super+Shift+T` | Cast to a network display |
 | `Super+Arrow` | Focus a neighboring window |
 | `Super+Shift+Arrow` | Move a window in that direction |
 | `Super+Ctrl+Arrow` | Resize the current split |
@@ -275,6 +276,28 @@ vigil control-center toggle
 vigil control-center open --context notifications --output DP-3
 vigil control-center close
 ```
+
+### Cast a virtual monitor
+
+Install the optional [GNOME Network Displays](https://aur.archlinux.org/packages/gnome-network-displays)
+package (`gnome-network-displays` on the AUR). Miracast uses NetworkManager
+and a Wi-Fi Direct adapter. Chromecast discovery uses Avahi and mDNS.
+
+1. On the Philips 32PFS6908/12, choose **Sources → Screen Mirroring**.
+2. Press **Super+Shift+T**. Hyprland adds **CAST-1** to the right of your
+   displays at 1920×1080, 30 Hz. The notification shows its workspace number.
+3. Share **CAST-1** under **Monitors** in the screen picker. In Network
+   Displays select **32PFS6908/12** and accept the TV prompt. The similarly
+   named `PHILIPS_TV_` entry lacks the Cast receiver used for desktop video.
+4. Drag windows to the right or use **Super+Shift+number** to send a window
+   to the indicated workspace. For TV audio, select **GNOME Network Displays**
+   in the sound output settings.
+5. Close GNOME Network Displays to end sharing and remove the virtual monitor.
+   Disconnecting inside the app keeps the monitor available for another receiver.
+
+On Niri the shortcut opens the same application with the sources available
+through its screen sharing portal. It needs a compatible portal backend such
+as `xdg-desktop-portal-gnome`.
 
 ## Configuration Notes
 
