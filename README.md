@@ -95,6 +95,25 @@ For a temporary rollback with `polkit-gnome` installed, stop the companion with
 `/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1` from the session.
 Only one Polkit agent can register for the same login.
 
+#### Optional Howdy support for Polkit
+
+On the enrolled laptop, run `tools/vigil-auth/install_howdy.sh` after
+`./setup.sh`. It builds `vigil-auth-howdy` with `makepkg` and installs it
+with pacman. The installer checks the `robin` enrollment, IR camera path,
+Howdy's `workaround = off` setting and the existing mask on the vendor
+`10-howdy.conf`. The Polkit helper keeps its private `/dev` and gets access
+to the configured IR camera only.
+
+Review the action in **Details** before choosing **Use face**. The camera
+starts only when you choose that button. **Use password** has initial focus,
+and a failed scan falls back to the usual password prompt. A face match alone
+can approve a Polkit request, including TPM passkey verification.
+[Howdy warns that face recognition is weaker than a password](https://github.com/boltgolt/howdy#a-note-on-security).
+
+Run `sudo pacman -R vigil-auth-howdy` to remove the override and return to
+the distribution's Polkit policy. Login, sudo and screen lock use separate
+PAM policies.
+
 ### TPM passkeys
 
 On machines with `/dev/tpmrm0`, the dependency installer adds Go and

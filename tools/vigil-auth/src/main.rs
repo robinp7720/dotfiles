@@ -47,6 +47,11 @@ fn present(request: Request) {
         p,
         move |_| p.finish(true)
     ));
+    ui.face.connect_clicked(glib::clone!(
+        #[weak]
+        p,
+        move |_| p.choose_method(true)
+    ));
     ui.entry.connect_activate(glib::clone!(
         #[weak]
         p,
@@ -137,7 +142,21 @@ impl Prompt {
         ACTIVE.set(None);
     }
 
+    fn choose_method(&self, face: bool) {
+        if self.done.get() || !self.panel.choosing() {
+            return;
+        }
+        let Some(session) = self.session.borrow().clone() else {
+            return;
+        };
+        self.panel.method_selected(face);
+        session.choose_method(face);
+    }
+
     fn submit(&self) {
+        if self.panel.choosing() {
+            return self.choose_method(false);
+        }
         if !self.panel.submit.is_sensitive() {
             return;
         }
@@ -157,7 +176,7 @@ impl Prompt {
             return;
         }
         self.stop_session();
-        self.panel.submit.set_label("Authenticate");
+        self.panel.reset_method();
         let index = self.panel.account.selected() as usize;
         if index >= self.request.users.len() {
             return self.finish(true);

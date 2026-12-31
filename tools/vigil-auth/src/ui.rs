@@ -5,6 +5,9 @@ use std::process::Command;
 
 const BAR_HEIGHT: i32 = 44;
 const PANEL_WIDTH: i32 = 384;
+// Match only our optional PAM selector. A normal challenge, including a
+// hidden prompt with similar wording, must never get an automatic answer.
+const METHOD_PROMPT: &str = "Use Howdy face recognition? [y/N]";
 
 fn parse_output(niri: bool, data: &[u8]) -> Option<String> {
     let json: Value = serde_json::from_slice(data).ok()?;
@@ -71,6 +74,7 @@ pub struct Panel {
     pub window: gtk::Window,
     pub entry: gtk::Entry,
     pub submit: gtk::Button,
+    pub face: gtk::Button,
     pub cancel: gtk::Button,
     pub account: gtk::DropDown,
     single_user: Option<String>,
@@ -161,6 +165,10 @@ impl Panel {
         );
         entry.set_icon_activatable(gtk::EntryIconPosition::Primary, false);
         body.append(&entry);
+        let face = gtk::Button::with_label("Use face");
+        face.add_css_class("submit");
+        face.set_visible(false);
+        body.append(&face);
 
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         actions.set_homogeneous(true);
@@ -212,6 +220,7 @@ impl Panel {
             window,
             entry,
             submit,
+            face,
             cancel,
             account,
             single_user,
@@ -222,8 +231,43 @@ impl Panel {
         }
     }
 
+    pub fn reset_method(&self) {
+        self.face.set_visible(false);
+        self.entry.set_visible(true);
+        self.submit.add_css_class("submit");
+        self.submit.set_label("Authenticate");
+        self.question.set_label("");
+    }
+
+    pub fn choosing(&self) -> bool {
+        self.face.get_visible() && self.face.is_sensitive()
+    }
+
+    pub fn method_selected(&self, face: bool) {
+        self.face.set_sensitive(false);
+        self.submit.set_sensitive(false);
+        self.status(if face { "Looking for your face…" } else { "" }, false);
+    }
+
     pub fn ask(&self, prompt: &str, echo: bool) {
         self.entry.set_text("");
+        if echo && prompt.trim() == METHOD_PROMPT {
+            self.entry.set_sensitive(false);
+            self.entry.set_visible(false);
+            self.question
+                .set_label(self.single_user.as_deref().unwrap_or("Choose a method"));
+            self.submit.remove_css_class("submit");
+            self.submit.set_label("Use password");
+            self.submit.set_sensitive(true);
+            self.face.set_sensitive(true);
+            self.face.set_visible(true);
+            self.submit.grab_focus();
+            return;
+        }
+        if self.face.get_visible() {
+            self.status("", false);
+            self.reset_method();
+        }
         self.entry.set_visibility(echo);
         self.entry.set_input_purpose(if echo {
             gtk::InputPurpose::FreeForm
@@ -300,6 +344,20 @@ mod tests {
         panel.ask("Password:", false);
         assert_eq!(panel.question.label(), "Password for robin");
         assert_spotlight_layout(&panel);
+        panel.ask(METHOD_PROMPT, false);
+        assert!(!panel.choosing());
+        panel.ask(METHOD_PROMPT, true);
+        assert!(panel.choosing());
+        assert!(!panel.entry.get_visible());
+        assert_eq!(panel.submit.label().as_deref(), Some("Use password"));
+        panel.method_selected(true);
+        assert!(!panel.choosing());
+        assert!(!panel.submit.is_sensitive());
+        panel.ask("Password:", false);
+        assert!(panel.entry.get_visible());
+        assert!(!panel.face.get_visible());
+        assert!(panel.submit.is_sensitive());
+        assert!(!panel.entry.property::<bool>("visibility"));
         panel.window.destroy();
     }
 

@@ -1,0 +1,11 @@
+#%PAM-1.0
+# Robin's Howdy laptop only. Preserve Arch's system-auth as the fallback.
+# An ignored choice is the explicit request to scan. No selector grants access.
+auth [success=ignore default=3] pam_succeed_if.so quiet user = robin
+auth [success=ignore default=2] pam_faillock.so preauth silent
+auth [ignore=ignore default=1]  pam_vigil_choice.so
+auth sufficient                pam_howdy.so
+auth       include      system-auth
+account    include      system-auth
+password   include      system-auth
+session    include      system-auth

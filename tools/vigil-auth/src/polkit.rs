@@ -78,6 +78,11 @@ impl Session {
         unsafe { polkit_agent_session_cancel(self.0.as_ptr()) }
     }
 
+    pub fn choose_method(&self, face: bool) {
+        let response = if face { c"y" } else { c"n" };
+        unsafe { polkit_agent_session_response(self.0.as_ptr(), response.as_ptr()) }
+    }
+
     pub fn respond(&self, entry: &gtk4::Entry) {
         // Borrow the password buffer only for Polkit's synchronous response call.
         unsafe {

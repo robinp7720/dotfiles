@@ -1,0 +1,23 @@
+pkgname=vigil-auth-howdy
+pkgver=1
+pkgrel=1
+pkgdesc="Opt-in Polkit face recognition for Robin's Howdy laptop"
+arch=(x86_64)
+url="https://github.com/robinp7720/dotfiles"
+depends=(pam polkit systemd 'howdy>=3')
+options=('!debug')
+backup=(etc/pam.d/polkit-1)
+source=(pam_vigil_choice.c polkit-1 50-vigil-howdy.conf)
+sha256sums=('074cff63cfda40382260390164d47683e124e5745b4fb7b6b540451786e747c6'
+            '22b727c6bb295114fbbb91bdee16753e85607fd5026fc599f48901c1d9508ca5'
+            '867460f79bad9ab98fe7e8fe6a07342db6e8709a48b07c7faf6519386708c01f')
+
+build() {
+  cc $CFLAGS -fPIC -shared -o pam_vigil_choice.so pam_vigil_choice.c $LDFLAGS -lpam
+}
+
+package() {
+  install -Dm755 pam_vigil_choice.so -t "$pkgdir/usr/lib/security"
+  install -Dm644 polkit-1 -t "$pkgdir/etc/pam.d"
+  install -Dm644 50-vigil-howdy.conf -t "$pkgdir/usr/lib/systemd/system/polkit-agent-helper@.service.d"
+}
