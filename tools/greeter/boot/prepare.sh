@@ -18,6 +18,11 @@ for i in {0..29}; do
   magick "$angular/progress-$i.png" -resize 288x288 -alpha set -channel A \
     -fx 'max(r,max(g,b))' +channel -alpha disassociate -alpha on -strip "PNG32:$out/progress-$i.png"
 done
+# Plymouth uses a 2x scale on both the firmware display and the internal panel.
+# Pre-size the background and composite frame zero before boot, outside the UKI.
+magick "$out/background.png" -resize 1440x900 -strip -depth 8 "PNG24:$out/plymouth.png"
+magick "$out/plymouth.png" "$out/progress-0.png" -gravity center -compose over -composite \
+  -sample 200% -alpha off -type TrueColor -depth 8 -compress none "BMP3:$out/opening.bmp"
 cp "$angular/LICENSE" "$out/"
 cat > "$out/odyssey.plymouth" <<'THEME'
 [Plymouth Theme]
@@ -32,7 +37,7 @@ THEME
 # Use Angular's own timing, prompt and message handling. The wallpaper sits
 # behind every animation and prompt, including on scaled HiDPI displays.
 cat > "$out/odyssey.script" <<'SCRIPT'
-wall = Image("background.png");
+wall = Image("plymouth.png");
 background = Sprite();
 fun fit_wallpaper() {
     w = Window.GetWidth(0);
@@ -41,7 +46,9 @@ fun fit_wallpaper() {
     scale = w / wall.GetWidth();
     if (h / wall.GetHeight() > scale)
         scale = h / wall.GetHeight();
-    back = wall.Scale(Math.Int(wall.GetWidth()*scale), Math.Int(wall.GetHeight()*scale));
+    back = wall;
+    if (scale != 1)
+        back = wall.Scale(Math.Int(wall.GetWidth()*scale), Math.Int(wall.GetHeight()*scale));
     background.SetImage(back);
     background.SetPosition(Window.GetX() + (w - back.GetWidth())/2, Window.GetY() + (h - back.GetHeight())/2, -10);
 }

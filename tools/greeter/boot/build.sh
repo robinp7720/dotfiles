@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the laptop trial in isolation. --stage additionally installs and selects it once.
+# Build in isolation, queue a one-shot image, or install the persistent Angular preset.
 set -euo pipefail
 export PATH=/usr/bin LC_ALL=C
 umask 077
@@ -8,7 +8,7 @@ theme=$(realpath "${1:?pass output of prepare.sh}")
 mode=${2:---check}
 case "$mode" in
   --check) ;;
-  --stage) [[ $EUID = 0 ]] || exit 1 ;;
+  --stage|--install) [[ $EUID = 0 ]] || exit 1 ;;
   *) exit 2 ;;
 esac
 cd /
@@ -28,7 +28,16 @@ backend="$here/../target/boot-handoff"
 test ! -e /var/lib/pacman/db.lck
 cmp /proc/cmdline /etc/kernel/cmdline
 mkdir "$work/hooks" "$work/files" "$work/theme"
-for file in background.png progress-{0..29}.png odyssey.{plymouth,script} LICENSE; do
+install -m644 "$theme/opening.bmp" "$work/opening.bmp"
+python -I -S - "$work/opening.bmp" <<'PYTHON'
+import struct, sys
+from pathlib import Path
+bmp = Path(sys.argv[1]).read_bytes()
+assert bmp[:2] == b'BM' and len(bmp) == 54 + 2880 * 1800 * 3
+assert struct.unpack_from('<IIIIHHI', bmp, 10) == (54, 40, 2880, 1800, 1, 24, 0)
+assert struct.unpack_from('<HH', Path('/sys/kernel/boot_params/data').read_bytes(), 18) == (2880, 1800)
+PYTHON
+for file in background.png plymouth.png progress-{0..29}.png odyssey.{plymouth,script} LICENSE; do
   test -s "$theme/$file"
   install -m644 "$theme/$file" "$work/theme/"
 done
@@ -52,15 +61,15 @@ chmod 644 "$work/files/"{*.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
 grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
-sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular early splash trial)"/' /etc/os-release > "$work/os-release"
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Arch Linux (Angular)"/' /etc/os-release > "$work/os-release"
 cat > "$work/hooks/angular_handoff" <<'HOOK'
 build() {
-  local src
+  local src ANGULAR_STAGE="${ANGULAR_STAGE:-/usr/local/share/odyssey-boot}"
   add_binary /usr/lib/plymouth/script.so
   for src in plymouth-start plymouth-switch-root; do
     add_file "$ANGULAR_STAGE/$src.conf" "/etc/systemd/system/$src.service.d/90-odyssey.conf" 644
   done
-  # The host and the normal initramfs retain the user's chosen distribution theme.
+  # The host and the stock initramfs retain the user's chosen distribution theme.
   # Start on the firmware framebuffer while xe initializes. Keep Plymouth's
   # normal fallback for firmware modes it cannot use.
   sed -i -e '/^[[:space:]]*\(UseSimpledrm\|UseSimpledrmNoLuks\|ShowDelay\)[[:space:]]*=/d' \
@@ -76,13 +85,14 @@ build() {
 HOOK
 ANGULAR_STAGE="$work" MKINITCPIO_INSTALL="$work/hooks:/etc/initcpio/install:/usr/lib/initcpio/install" \
   mkinitcpio -n --nopost -k "$k" --kernelimage "$kernel" --cmdline /etc/kernel/cmdline \
-  --osrelease "$work/os-release" --splash /usr/share/systemd/bootctl/splash-arch.bmp \
+  --osrelease "$work/os-release" --splash "$work/opening.bmp" \
   -A angular_handoff -U "$work/test.efi"
 root="$work/root"
 mkdir "$root"
 (cd "$root"; lsinitcpio -x "$work/test.efi")
-objcopy --dump-section .cmdline="$work/cmdline" --dump-section .linux="$work/kernel" "$work/test.efi" "$work/check.efi"
+objcopy --dump-section .splash="$work/packed.bmp" --dump-section .cmdline="$work/cmdline" --dump-section .linux="$work/kernel" "$work/test.efi" "$work/check.efi"
 cmp "$work/kernel" "$kernel"
+cmp "$work/packed.bmp" "$work/opening.bmp"
 test "$(tr -d '\0' < "$work/cmdline" | sed 's/ *$//')" = "$(cat /proc/cmdline)"
 test -L "$root/init"
 for mod in nvme xe; do test -n "$(find "$root/usr/lib/modules" -name "$mod.ko*" -print -quit)"; done
@@ -155,7 +165,7 @@ mountpoint -q /boot
 cmp "$kernel" /boot/vmlinuz-linux
 grep -Exq 'default[[:space:]]+arch-linux\.efi' /boot/loader/loader.conf
 sha256sum /boot/loader/loader.conf /boot/EFI/{Linux,Recovery}/arch-linux.efi > "$work/keep.sha256"
-id=arch-odyssey-early.efi
+id=arch-odyssey-opening.efi
 image=/boot/EFI/Linux/$id
 verify_default() {
   bootctl list --no-pager > "$work/entries" || return 1
@@ -169,6 +179,10 @@ if compgen -G '/sys/firmware/efi/efivars/LoaderEntryOneShot-*' >/dev/null; then
   exit 1
 fi
 verify_default arch-linux.efi
+if [[ $mode == --install ]]; then
+  source "$here/install.sh"
+  exit 0
+fi
 rollback() {
   set +e
   echo 'Withdrawing the unverified trial entry.' >&2

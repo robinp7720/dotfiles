@@ -144,11 +144,11 @@ moves when outputs disappear. It adapts to scaling and scrolls at short heights.
 The wallpaper fills every output, with an opaque fallback if it cannot be read.
 Configuration is validated before connecting to Wayland or greetd.
 
-## Odyssey laptop one-boot trial
+## Odyssey laptop boot and login
 
-This trial targets the existing Odyssey systemd-boot, mkinitcpio, TPM, greetd
+This setup targets the existing Odyssey systemd-boot, mkinitcpio, TPM, greetd
 and private Aquamarine installation. It assumes greeter UID 965 and the
-2880×1800 eDP-1 panel at scale 1.2. It also needs ImageMagick and the Angular
+2880×1800 eDP-1 panel at scale 1.2. The firmware framebuffer must also be 2880×1800. It needs ImageMagick and the Angular
 theme installed in `/usr/share/plymouth/themes/angular`, libpng and the private
 backend build dependencies listed below. Run from the repo root.
 
@@ -158,9 +158,26 @@ scripts/build_greeter_handoff.sh --boot-trial
 theme=$(mktemp -d)
 tools/greeter/boot/prepare.sh "$theme"
 tools/greeter/boot/build.sh "$theme" --check
-# Only to schedule the next boot
+# Choose one deployment mode after checking the image.
+# For one boot only
 sudo tools/greeter/boot/build.sh "$theme" --stage
+# For a first persistent installation from the stock Arch entry
+sudo tools/greeter/boot/build.sh "$theme" --install
 ```
+
+The persistent installer preserves the stock Arch and recovery images and
+adds an `angular` preset to `/etc/mkinitcpio.d/linux.preset`. It builds the
+new preset in temporary storage and checks it before selecting
+`arch-odyssey.efi` with `bootctl set-default`. Kernel updates rebuild all
+three images. The hook at `/etc/initcpio/install/angular_handoff` reads a
+root-owned snapshot from `/usr/local/share/odyssey-boot`. Its contents include
+the login configuration and binaries. Later desktop edits and greeter builds
+do not update the snapshot. The installer refuses to overwrite an existing
+snapshot. The previous preset is in `/var/backups/odyssey-angular/linux.preset`.
+
+The EFI splash is a still of Angular frame zero composited on the login
+wallpaper. The 1440×900 wallpaper is prepared in advance and doubled to
+the firmware resolution for the bitmap. Motion begins when Plymouth draws.
 
 Preparation softens and dims a snapshot of the published login wallpaper.
 The boot image on the EFI partition contains that image, Angular frames and
@@ -168,7 +185,7 @@ license, the greeter and its trial configuration. Use public assets only.
 Wallpaper changes require rebuilding the trial. The normal Plymouth theme,
 default boot entry and recovery image stay in place.
 
-For this trial both Hyprland instances use a separate Aquamarine build.
+Both Hyprland instances use a separate Aquamarine build.
 It initializes the first 2880×1800 XRGB8888 display buffer with the wallpaper
 after the normal buffer clear. Only the greeter keeps its outputs enabled on
 exit. If the installed libraries change, the launchers use the installed
@@ -183,22 +200,22 @@ c++ -std=c++23 -O2 tests/greeter_first_frame.cpp $(pkg-config --cflags --libs gb
 "$theme/verify" "$theme/background.png"
 ```
 
-The trial sets `UseSimpledrm=1` and `ShowDelay=0` in its initrd so Plymouth can
+The Angular initrd sets `UseSimpledrm=1` and `ShowDelay=0` in its initrd so Plymouth can
 start on the firmware framebuffer while xe initializes. The script resizes
 the wallpaper and recenters Angular when the native display appears. If the
 firmware mode is unsuitable, Plymouth can wait for xe. A brief pause can
 still occur while the firmware framebuffer is unavailable. Check initial
 display ownership with `journalctl -b -o short-monotonic -u plymouth-start`.
 
-Before Plymouth starts, the initrd copies the trial theme to
+Before Plymouth starts, the initrd copies the theme to
 `/run/plymouth/themes/odyssey`. The descriptor, script and frames stay
 accessible when Plymouth changes root before the Intel renderer is ready.
-The trial orders Plymouth's root change after udev cleanup. It inherits
+The initrd orders Plymouth's root change after udev cleanup. It inherits
 the stock daemon command because Plymouth's `--debug-file` option also
 sends traces to tty1 before and after the animation.
 
-During the trial the initrd copies temporary files into `/run`. Private bind
-mounts give greetd and its children the trial greeter and a matching Hyprland
+The initrd copies temporary files into `/run`. Private bind
+mounts give greetd and its children the Angular greeter and a matching Hyprland
 background. Plymouth releases the seat before greetd starts. If deactivation
 fails, the ordinary quit units run. Otherwise a separate service waits up to
 seven seconds for the login panel marker before asking Plymouth to quit.
@@ -206,12 +223,12 @@ This wait runs independently of login. The greeter logs its first frame request
 and presentation time when GTK supplies feedback. Exercise the marker in the
 isolated compositor with `GREETER_TEST_FRAME_MARKER=1 python3 tests/greeter_wayland_smoke.py`.
 
-While the greeter owns the display, the trial prepares the dormant console
+While the greeter owns the display, the finish service prepares the dormant console
 framebuffer with a copy of the public login wallpaper. This covers the gap
 between compositors on the laptop panel. It checks the active VT, graphics
 mode, framebuffer owner, pixel format, geometry and row pitch before writing.
 It leaves VT switching and console driver bindings alone. A configuration
-mismatch skips the copy. The trial launcher delays desktop plugins until
+mismatch skips the copy. The session launcher delays desktop plugins until
 Hyprland starts, then reloads the config with its regular ABI checks.
 
 The finish service uses Python to watch for the greeter UI process to exit
