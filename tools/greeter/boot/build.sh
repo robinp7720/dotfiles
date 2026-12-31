@@ -145,20 +145,19 @@ echo 'Verified boot components, theme, temporary runtime files and systemd order
 du -h "$work/test.efi"
 if [[ $mode == --check ]]; then exit 0; fi
 
-# Check the actual unprivileged process can read the initrd's exported files.
-(
-  cd "$root/run"
+# Run against each extracted image, including the final preset rebuild. A byte
+# comparison alone misses changes in file access caused by a restrictive umask.
+check_greeter_access() (
+  cd "$1/run"
   setpriv --reuid=greeter --regid=greeter --init-groups /usr/bin/bash -ec '
-    test -x odyssey/start.sh
-    test -x odyssey/launch.sh
-    test -r odyssey/libaquamarine.so.15
-    test -r odyssey/system.sha256
-    test -x odyssey/shell-greeter
-    for f in background.png greeter.lua greeter.toml hyprland.desktop; do
+    for f in start.sh launch.sh shell-greeter; do test -x "odyssey/$f"; done
+    for f in start.sh launch.sh libaquamarine.so.15 system.sha256 greeter.lua greeter.toml hyprland.desktop background.png; do
       test -r "odyssey/$f"
     done
+    odyssey/shell-greeter --check-config --config odyssey/greeter.toml
   '
 )
+check_greeter_access "$root"
 # Only read layout metadata on the live machine. The trial paints at the greeter.
 python -I -S "$root/run/odyssey/observe.py" --check-console
 mountpoint -q /boot

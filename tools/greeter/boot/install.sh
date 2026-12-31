@@ -52,8 +52,11 @@ undo_install() {
 }
 trap undo_install EXIT
 install -d -m755 "$assets"
-cp -R "$work/theme" "$work/files" "$assets/"
-chmod 755 "$assets/theme" "$assets/files"
+# build.sh uses umask 077. Preserve the staged 0644/0755 file modes explicitly.
+install -d -m755 "$assets/theme" "$assets/files"
+for dir in theme files; do
+  cp --preserve=mode "$work/$dir/"* "$assets/$dir/"
+done
 install -m644 "$work/"{opening.bmp,os-release,plymouth-start.conf,plymouth-switch-root.conf} "$assets/"
 # The installed hook always reads the root-owned snapshot.
 sed 's|^  local src ANGULAR_STAGE=.*|  local src ANGULAR_STAGE=/usr/local/share/odyssey-boot|' "$work/hooks/angular_handoff" > "$work/permanent-hook"
@@ -61,6 +64,8 @@ install -m644 "$work/permanent-hook" "$hook"
 mkinitcpio -n -p "$work/probe.preset"
 mkdir "$work/update"
 (cd "$work/update"; lsinitcpio -x "$work/update.efi")
+systemd-tmpfiles --root="$work/update" --create odyssey.conf
+check_greeter_access "$work/update"
 objcopy --dump-section .splash="$work/update.bmp" --dump-section .linux="$work/update.kernel" \
   --dump-section .cmdline="$work/update.cmdline" "$work/update.efi" "$work/update-copy.efi"
 cmp "$work/update.bmp" "$work/opening.bmp"
