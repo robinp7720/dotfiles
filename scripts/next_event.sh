@@ -79,7 +79,10 @@ def epoch(value):
 
 
 def khal_events(rows):
-    for start_value, end_value, uid, title, location in rows:
+    for row in rows:
+        if not row:
+            continue
+        start_value, end_value, uid, title, location = row
         first = local_time(start_value)
         last = local_time(end_value) if end_value else first
         if args.agenda_json and not end_value and len(start_value.strip()) == 10:
