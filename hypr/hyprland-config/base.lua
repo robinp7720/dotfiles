@@ -93,6 +93,8 @@ hl.layer_rule({ name = "tv-mode-no_anim", match = { namespace = "tv-mode" }, no_
 hl.layer_rule({ name = "tv-mode-transition-no_anim", match = { namespace = "tv-mode-transition" }, no_anim = true, blur = false })
 hl.layer_rule({ name = "session-transition-no_anim", match = { namespace = "session-transition" }, no_anim = true, blur = false })
 hl.window_rule({ name = "tv-mode-no_anim", match = { class = "me[.]robindecker[.]TvMode" }, no_anim = true })
+-- Keep Wayland idle clients such as Wluma awake during fullscreen playback.
+hl.window_rule({ name = "fullscreen-idle-inhibit", match = { class = ".*" }, idle_inhibit = "fullscreen" })
 hl.layer_rule({ name = "vigil-control-center-blur", match = { namespace = "vigil-control-center" }, blur = false })
 hl.layer_rule({ name = "vigil-notifications-blur", match = { namespace = "vigil-notifications" }, blur = false })
 hl.layer_rule({ name = "kitty-quick-access-animation", match = { namespace = "kitty-quick-access" }, animation = "slide top" })
