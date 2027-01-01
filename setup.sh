@@ -187,7 +187,7 @@ fi
 
 # Install the standalone login surface only when system installation is enabled.
 if [[ "$install_system" == 1 ]]; then
-  sudo bash "$DIR/scripts/install_greeter.sh" "$(id -un)"
+  sudo bash "$DIR/scripts/install_greeter.sh" "$(id -un)" "${HYPRLAND_PROFILE:-}"
   if ! "$DIR/scripts/awww_wallpaper_watcher.sh" --greeter-only; then
     warn "greeter installed with fallback assets; wallpaper publication failed"
   fi

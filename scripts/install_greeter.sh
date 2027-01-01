@@ -34,8 +34,16 @@ binary="$ROOT/tools/greeter/target/release/shell-greeter"
 staging="$(mktemp -d)"
 trap 'rm -rf -- "$staging"' EXIT
 cp "$ROOT/shell-greeter/hyprland.lua" "$staging/hyprland.lua"
-monitors="$ROOT/hypr/monitors.lua"
-[[ -f "$monitors" ]] || monitors="$ROOT/hypr/monitor_layouts/default.lua"
+# Use the same hardware detection as Hyprland, even before the first login.
+profile="$(HYPRLAND_PROFILE="${2:-${HYPRLAND_PROFILE:-}}" lua -e 'print(dofile(arg[1]))' - "$ROOT/hypr/hyprland-config/profile.lua" </dev/null)"
+monitors="$ROOT/hypr/monitors-$profile.lua"
+if [[ ! -f "$monitors" ]]; then
+  if [[ "$profile" == laptop ]]; then
+    monitors="$ROOT/hypr/monitor_layouts/laptop.lua"
+  else
+    monitors="$ROOT/hypr/monitor_layouts/default.lua"
+  fi
+fi
 cp "$monitors" "$staging/monitors.lua"
 chmod 755 "$staging"
 handoff="$ROOT/tools/greeter/target/handoff"

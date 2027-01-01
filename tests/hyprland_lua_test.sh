@@ -19,6 +19,7 @@ verify() {
 }
 
 mkdir -p "$TEMP_ROOT/hypr/hyprland-config" "$TEMP_ROOT/greeter"
+cp -r "$ROOT/hypr/monitor_layouts" "$TEMP_ROOT/hypr/"
 cp "$ROOT/hypr/hyprland.lua" "$TEMP_ROOT/hypr/"
 cp "$ROOT/hypr/hyprland-config/"*.lua "$TEMP_ROOT/hypr/hyprland-config/"
 
@@ -27,6 +28,30 @@ HYPRLAND_PROFILE=desktop verify "$TEMP_ROOT/hypr/hyprland.lua"
 HYPRLAND_PROFILE=laptop verify "$TEMP_ROOT/hypr/hyprland.lua"
 verify "$TEMP_ROOT/hypr/hyprland-config/desktop.lua"
 verify "$TEMP_ROOT/hypr/hyprland-config/laptop.lua"
+
+# Exercise the real entry point and the greeter's standalone Lua loader with
+# synthetic DRM connectors, including a panel on a secondary GPU.
+profile_file="$TEMP_ROOT/hypr/hyprland-config/profile.lua"
+sed -i "s|/sys/class/drm|$TEMP_ROOT/drm|" "$profile_file"
+check_profile() {
+  local expected="$1" override="${2:-}"
+  [[ "$(HYPRLAND_PROFILE="$override" lua -e 'print(dofile(arg[1]))' - "$profile_file" </dev/null)" == "$expected" ]]
+  for name in laptop desktop; do
+    printf 'assert("%s" == "%s", "wrong profile")\n' "$name" "$expected" > "$TEMP_ROOT/hypr/monitors-$name.lua"
+  done
+  HYPRLAND_PROFILE="$override" verify "$TEMP_ROOT/hypr/hyprland.lua"
+}
+mkdir -p "$TEMP_ROOT/drm/card0-DP-1"
+echo connected > "$TEMP_ROOT/drm/card0-DP-1/status"
+check_profile desktop
+check_profile laptop laptop
+mkdir -p "$TEMP_ROOT/drm/card0-eDP-1" "$TEMP_ROOT/drm/card12-eDP-2"
+echo disconnected > "$TEMP_ROOT/drm/card0-eDP-1/status"
+check_profile desktop
+echo connected > "$TEMP_ROOT/drm/card12-eDP-2/status"
+check_profile laptop
+check_profile desktop desktop
+rm "$TEMP_ROOT/hypr/monitors-"{desktop,laptop}.lua
 
 # Render a representative palette and check its native Lua types as well.
 python3 - "$ROOT" "$TEMP_ROOT/hypr/colors.lua" <<'PY'
@@ -38,7 +63,7 @@ assert '{{' not in source
 Path(sys.argv[2]).write_text(source)
 PY
 for layout in "$ROOT/hypr/monitor_layouts/"*.lua; do
-  cp "$layout" "$TEMP_ROOT/hypr/monitors.lua"
+  cp "$layout" "$TEMP_ROOT/hypr/monitors-desktop.lua"
   HYPRLAND_PROFILE=desktop verify "$TEMP_ROOT/hypr/hyprland.lua"
 done
 
@@ -89,6 +114,10 @@ cat > "$TEMP_ROOT/bin/hyprctl" <<'MOCK'
 printf 'reload\n' >> "$RELOAD_LOG"
 MOCK
 chmod +x "$TEMP_ROOT/bin/hyprctl"
+export HYPRLAND_PROFILE=desktop
+export XDG_CONFIG_HOME="$TEMP_ROOT/home/.config"
+select_profile="$ROOT/hypr/scripts/select_monitors.sh"
+"$select_profile" desktop
 for mode in default game game_external; do
   HOME="$TEMP_ROOT/home" PATH="$TEMP_ROOT/bin:$PATH" RELOAD_LOG="$TEMP_ROOT/reloads" \
     bash "$ROOT/hypr/scripts/modes/$mode.sh"
@@ -100,5 +129,30 @@ if HOME="$TEMP_ROOT/home" bash "$ROOT/hypr/scripts/modes/apply_layout.sh" missin
   exit 1
 fi
 cmp "$ROOT/hypr/monitor_layouts/game_external.lua" "$TEMP_ROOT/home/.config/hypr/monitors.lua"
+
+# Simulate nwg-displays writing through the active link, then switch back.
+active="$XDG_CONFIG_HOME/hypr/monitors.lua"
+"$select_profile" laptop
+cmp "$ROOT/hypr/monitor_layouts/laptop.lua" "$active"
+printf '\n-- laptop adjustment\n' >> "$active"
+cp "$active" "$TEMP_ROOT/saved-laptop.lua"
+if bash "$ROOT/hypr/scripts/modes/default.sh" 2>/dev/null; then
+  echo 'Desktop mode should not apply on the laptop' >&2
+  exit 1
+fi
+"$select_profile" desktop
+cmp "$ROOT/hypr/monitor_layouts/game_external.lua" "$active"
+"$select_profile" laptop
+cmp "$TEMP_ROOT/saved-laptop.lua" "$active"
+
+# Each entry point must ignore a broken override belonging to the other profile.
+for profile in laptop desktop; do
+  other=desktop
+  [[ "$profile" == desktop ]] && other=laptop
+  cp "$XDG_CONFIG_HOME/hypr/monitors-$profile.lua" "$TEMP_ROOT/hypr/monitors-$profile.lua"
+  echo 'error("wrong profile")' > "$TEMP_ROOT/hypr/monitors-$other.lua"
+  HYPRLAND_PROFILE="$profile" verify "$TEMP_ROOT/hypr/hyprland.lua"
+  HYPRLAND_PROFILE="$other" verify "$TEMP_ROOT/hypr/hyprland-config/$profile.lua"
+done
 
 printf 'Hyprland Lua profiles, palettes, layouts, greeter, and mode switching verified.\n'
