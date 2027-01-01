@@ -125,6 +125,14 @@ def trace_greeter():
         if hidden(*current):
             break
         time.sleep(.025)
+    # Separate compositor startup from time spent loading the GTK panel.
+    while time.monotonic() < deadline:
+        fd = greeter_fd()
+        if fd is not None:
+            os.close(fd)
+            print('Greeter UI process observed')
+            break
+        time.sleep(.05)
 
 
 def main():

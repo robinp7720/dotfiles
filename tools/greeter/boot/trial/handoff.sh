@@ -22,7 +22,7 @@ case "$1" in
     else
       echo 'Using the stock Plymouth quit path.'
     fi ;;
-  finish)
+  finish|static)
     /usr/bin/python -I -S -u /run/odyssey/observe.py --trace-greeter &
     # Only test for existence. Never read or execute data supplied by the greeter.
     for ((i=0;i<140;i++)); do
@@ -32,8 +32,10 @@ case "$1" in
       fi
       sleep .05
     done
-    if ((i==140)); then echo 'Panel timeout. Releasing splash.'; fi
-    timeout -k 1 2 plymouth quit --retain-splash || :
+    if ((i==140)); then echo 'Panel timeout.'; fi
+    if [[ $1 == finish ]]; then
+      timeout -k 1 2 plymouth quit --retain-splash || :
+    fi
     report_mode greeter
     # Observe the gap independently of login, even if debugfs is unavailable.
     /usr/bin/python -I -S -u /run/odyssey/observe.py || : ;;
