@@ -23,7 +23,6 @@ local function run(files, version, login)
     end
     os.getenv = function(key)
         if login and key == "ODYSSEY_DEFER_PLUGINS" then return "1" end
-        if login and key == "SHELL_TRANSITION_WALLPAPER" then return login.wallpaper end
         return ({HOME = "/test", USER = "test", XDG_DATA_HOME = "/test/data"})[key]
     end
     print = function() end
@@ -80,17 +79,16 @@ assert(run(files, current) == cache .. "hymission/hymission.so",
 files[local_dir .. "hymission.so.abi"] = current .. "\n"
 files[local_dir .. "hypr-swipe-events.so.abi"] = current .. "\n"
 local background = local_dir .. "login-background.so"
-local wallpaper = "/run/odyssey/background.png"
+local published = "/var/cache/shell-greeter/current/theme.css"
+files[published] = "colors"
 files[background] = "binary"
 files[background .. ".abi"] = "old\n"
-assert(run(files, current, {wallpaper = wallpaper, reloads = 0}) == "", "skip stale login plugin")
+assert(run(files, current, {reloads = 0}) == "", "skip stale login plugin")
 files[background .. ".abi"] = current .. "\n"
-assert(run(files, current, {reloads = 0}) == "", "no wallpaper without published assets")
-files["/var/cache/shell-greeter/current/theme.css"] = "colors"
 assert(run(files, current, {reloads = 0}) == background, "continue the greeter's published wallpaper")
-files["/var/cache/shell-greeter/current/theme.css"] = nil
-assert(run(files, current, {wallpaper = wallpaper, reloads = 0}) == background)
-assert(run(files, current, {wallpaper = wallpaper, timeout = true, reloads = 0}) == background)
+assert(run(files, current, {timeout = true, reloads = 0}) == background)
+files[published] = nil
+assert(run(files, current, {reloads = 0}) == "", "no wallpaper without published assets")
 assert(run(files, current) == local_dir .. "hymission.so\n" .. local_dir .. "hypr-swipe-events.so",
     "compatible local plugins must load and take precedence")
 assert(run(files, nil) == "", "unknown running ABI must fail closed")

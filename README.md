@@ -181,7 +181,7 @@ overview always reserves room for window search. The fork adds a
 and a `search_enabled` option that removes search and its header. With an
 upstream build, the config falls back to the same scopes on discrete swipes
 that do not follow the fingers, and search stays. To rebuild both gesture
-plugins, the Odyssey login background plugin and the `hymission-search-input`
+plugins, the login background plugin and the `hymission-search-input`
 helper after a Hyprland upgrade, run
 
 ```bash

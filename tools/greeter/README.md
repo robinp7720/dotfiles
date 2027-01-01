@@ -79,9 +79,6 @@ Run it on a short/scaled output too. The screenshot test checks intermediate
 entrance frames and a static reduced-motion entrance; set
 `GREETER_TEST_ARTIFACT_DIR` to save the captures.
 
-See the [captured entrance](../../artifacts/shell-greeter/motion-entrance.gif)
-and [verification notes](../../artifacts/shell-greeter/README.md).
-
 ## Session handoff
 
 The greeter and the selected Hyprland session share tty1. Both launch through
@@ -98,12 +95,17 @@ The cover shows each output's published wallpaper and an empty rail, so only the
 panel and the rail's contents appear to leave. The desktop reveal starts from
 the same picture. An unreadable image falls back to black. Setting
 `SHELL_TRANSITION_WALLPAPER` to an image replaces the published one for the
-desktop reveal, as the Odyssey boot images do.
+desktop reveal.
 
 Between the two, Hyprland would clear its first frames to black. The
 `login-background` plugin draws the published wallpaper from the first frame.
 The session entry sets `ODYSSEY_DEFER_PLUGINS=1`, which also moves the desktop
-plugins behind the curtain. Without a compatible plugin build, a black gap remains.
+plugins behind the curtain: mapping it reloads the config, which unloads
+`login-background`. A two-second timer does so if the curtain never appears,
+including with reduced motion. Without a compatible plugin build, a black gap
+remains. Rebuild the plugin alone with
+`scripts/install_hyprland_plugins.sh --login-only` as the desktop user, and check
+it with `journalctl -b -t odyssey-hyprland -g 'odyssey: desktop wallpaper ready'`.
 
 Keep the greeter's display mode equal to the desktop's. On Odyssey a change of
 color format or colorimetry is a full modeset, and blocked the display for about
@@ -151,133 +153,11 @@ isolated Hyprland using fixture readiness queries, captured fade frames, the
 missing-service timeout and reduced motion. It requires grim and Python Pillow.
 This and the fake-greetd test do not establish physical VT/display handoff timing;
 that requires a real logout/login acceptance pass.
-An isolated fake-greetd capture of the fade is saved in
-[`artifacts/shell-greeter/handoff-fade.png`](../../artifacts/shell-greeter/handoff-fade.png).
 
 The panel prefers DP-3, falls back to the first connector in sorted order, and
 moves when outputs disappear. It adapts to scaling and scrolls at short heights.
 The wallpaper fills every output, with an opaque fallback if it cannot be read.
 Configuration is validated before connecting to Wayland or greetd.
-
-## Odyssey laptop boot and login
-
-This setup targets the existing Odyssey systemd-boot, mkinitcpio, TPM, greetd
-and private Aquamarine installation. It assumes greeter UID 965 and the
-2880×1800 eDP-1 panel at scale 1.2. The firmware framebuffer must also be 2880×1800. It needs ImageMagick and the Angular
-theme installed in `/usr/share/plymouth/themes/angular`, libpng and the private
-backend build dependencies listed below. Run from the repo root.
-
-```sh
-cargo build --locked --release --manifest-path tools/greeter/Cargo.toml
-scripts/build_greeter_handoff.sh --boot-trial
-theme=$(mktemp -d)
-tools/greeter/boot/prepare.sh "$theme"
-tools/greeter/boot/build.sh "$theme" --check
-# Choose one deployment mode after checking the image.
-# For one boot only
-sudo tools/greeter/boot/build.sh "$theme" --stage
-# For a first persistent installation from the stock Arch entry
-sudo tools/greeter/boot/build.sh "$theme" --install
-```
-
-The persistent installer preserves the stock Arch and recovery images and
-adds an `angular` preset to `/etc/mkinitcpio.d/linux.preset`. It builds the
-new preset in temporary storage and checks it before selecting
-`arch-odyssey.efi` with `bootctl set-default`. Kernel updates rebuild all
-three images. The hook at `/etc/initcpio/install/angular_handoff` reads a
-root-owned snapshot from `/usr/local/share/odyssey-boot`. Its contents include
-the login configuration and binaries. Later desktop edits and greeter builds
-do not update the snapshot. The installer refuses to overwrite an existing
-snapshot. The previous preset is in `/var/backups/odyssey-angular/linux.preset`.
-
-The EFI splash is a still of Angular frame zero composited on the login
-wallpaper. The 1440×900 wallpaper is prepared in advance and doubled to
-the firmware resolution for the bitmap. Motion begins when Plymouth draws.
-
-Preparation softens and dims a snapshot of the published login wallpaper.
-The boot image on the EFI partition contains that image, Angular frames and
-license, the greeter and its trial configuration. Use public assets only.
-Wallpaper changes require rebuilding the trial. The normal Plymouth theme,
-default boot entry and recovery image stay in place.
-
-Both Hyprland instances use a separate Aquamarine build.
-It initializes the first 2880×1800 XRGB8888 display buffer with the wallpaper
-after the normal buffer clear. Only the greeter keeps its outputs enabled on
-exit. If the installed libraries change, the launchers use the installed
-backend. A missing image or failed buffer mapping leaves the normal clear
-in place. A physical output reset can still interrupt the signal.
-
-On Odyssey, check the pixel copy with a separate offscreen GPU buffer.
-This test needs the Intel render node and does not change the active display.
-
-```sh
-c++ -std=c++23 -O2 tests/greeter_first_frame.cpp $(pkg-config --cflags --libs gbm libdrm libpng) -o "$theme/verify"
-"$theme/verify" "$theme/background.png"
-```
-
-The Angular initrd sets `UseSimpledrm=1` and `ShowDelay=0` in its initrd so Plymouth can
-start on the firmware framebuffer while xe initializes. The script resizes
-the wallpaper and recenters Angular when the native display appears. If the
-firmware mode is unsuitable, Plymouth can wait for xe. A brief pause can
-still occur while the firmware framebuffer is unavailable. Check initial
-display ownership with `journalctl -b -o short-monotonic -u plymouth-start`.
-
-Before Plymouth starts, the initrd copies the theme to
-`/run/plymouth/themes/odyssey`. The descriptor, script and frames stay
-accessible when Plymouth changes root before the Intel renderer is ready.
-The initrd orders Plymouth's root change after udev cleanup. It inherits
-the stock daemon command because Plymouth's `--debug-file` option also
-sends traces to tty1 before and after the animation.
-
-The initrd copies temporary files into `/run`. Private bind
-mounts give greetd and its children the Angular greeter and a matching Hyprland
-background. Plymouth releases the seat before greetd starts. If deactivation
-fails, the ordinary quit units run. Otherwise a separate service waits up to
-seven seconds for the login panel marker before asking Plymouth to quit.
-This wait runs independently of login. The greeter logs its first frame request
-and presentation time when GTK supplies feedback. Exercise the marker in the
-isolated compositor with `GREETER_TEST_FRAME_MARKER=1 python3 tests/greeter_wayland_smoke.py`.
-
-While the greeter owns the display, the finish service prepares the dormant console
-framebuffer with a copy of the public login wallpaper. This covers the gap
-between compositors on the laptop panel. It checks the active VT, graphics
-mode, framebuffer owner, pixel format, geometry and row pitch before writing.
-It leaves VT switching and console driver bindings alone. A configuration
-mismatch skips the copy.
-
-On the authenticated desktop, Hyprland normally clears its first rendered
-frame while loading the background asynchronously. The temporary
-`login-background` plugin loads the same `wall0.png` into Hyprland's background
-texture before drawing that frame and skips the startup zoom and fade. When
-the `session-transition` layer maps, the config reloads to unload the plugin
-and enable the usual desktop plugins. A two-second timer triggers the reload
-if the layer never appears, including with reduced motion.
-
-Setup installs this plugin in the user's Hyprland plugin directory. To rebuild
-it separately, run `scripts/install_hyprland_plugins.sh --login-only` as the
-desktop user. The next Odyssey login uses it without rebuilding the boot image.
-Missing or incompatible builds fall back to Hyprland's asynchronous background.
-Check `journalctl -b -t odyssey-hyprland -g 'odyssey: desktop wallpaper ready'`
-for the initial texture upload.
-
-The finish service uses Python to watch for the greeter UI process to exit
-for up to five minutes. It then samples tty1's text/graphics mode, display
-activity and framebuffer owner names for four seconds. It never reads screen
-pixels or keyboard input. This runs independently of the login session.
-
-After boot, compare the splash and greeter display modes and check both
-transitions visually. Use the monotonic journal to measure the delay.
-
-```sh
-journalctl -b -o short-monotonic -g 'odyssey: initial display buffer'
-journalctl -b -o short-monotonic -u odyssey-plymouth-handoff -u odyssey-finish -u greetd
-journalctl -b -o short-monotonic -t odyssey-greeter -t odyssey-hyprland
-```
-
-To cancel a pending trial, use `sudo bootctl set-oneshot ''`. Hold Space at
-startup to select the regular Arch Linux or recovery entry. The boot after the
-trial uses the persistent default. Once back on the normal image, remove only
-`/boot/EFI/Linux/arch-odyssey-early.efi` to retire the trial before rebuilding.
 
 ## Deployment and rollback
 

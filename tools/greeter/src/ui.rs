@@ -9,7 +9,6 @@ use gtk4::{self as gtk, gdk, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::{
     cell::{Cell, RefCell},
-    fs,
     rc::Rc,
     sync::mpsc,
 };
@@ -802,47 +801,6 @@ fn build(
     });
     ui.phase(Phase::Idle);
     ui.entrance.entrance(0.0);
-    if let Some(marker) = std::env::var_os("SHELL_GREETER_FRAME_MARKER") {
-        // Report the first panel frame only. Missing presentation feedback must
-        // never delay input or prevent the boot service's independent timeout.
-        let first = Cell::new(None);
-        let reported = Cell::new(false);
-        let fade = !motion::reduced_motion();
-        if fade {
-            ui.window.set_opacity(0.12);
-        }
-        ui.window.add_tick_callback(move |window, clock| {
-            let (frame, time) = first.get().unwrap_or_else(|| {
-                let start = (clock.frame_counter(), clock.frame_time());
-                first.set(Some(start));
-                eprintln!("greeter: first GTK frame requested");
-                start
-            });
-            let elapsed = clock.frame_time() - time;
-            if fade {
-                window.set_opacity(0.12 + 0.88 * (elapsed as f64 / 210000.0).clamp(0.0, 1.0));
-            }
-            if !reported.get()
-                && clock.frame_counter() > frame
-                && let Some(t) = clock
-                    .timings(frame)
-                    .map(|t| t.presentation_time())
-                    .filter(|t| *t > 0)
-            {
-                reported.set(true);
-                eprintln!("greeter: first GTK presentation at {t} us");
-            }
-            if elapsed >= 220000 || !fade && clock.frame_counter() > frame {
-                window.set_opacity(1.0);
-                if let Ok(file) = fs::File::create_new(&marker) {
-                    drop(file);
-                    eprintln!("greeter: login panel drawn");
-                }
-                return glib::ControlFlow::Break;
-            }
-            glib::ControlFlow::Continue
-        });
-    }
     ui.monitors();
     if ui.sessions.is_empty() {
         ui.message("No desktop sessions are installed.", true);

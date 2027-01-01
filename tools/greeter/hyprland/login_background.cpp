@@ -1,6 +1,6 @@
-// The first desktop render replaces Aquamarine's painted modeset buffer.
-// Supply Hyprland's normal background before it can queue an asynchronous
-// wall0.png load and clear the screen. No overlay or input surface is needed.
+// Hyprland loads its background asynchronously and clears the first desktop
+// frames meanwhile. Supply the greeter's wallpaper as that background before
+// the first frame. No overlay or input surface is needed.
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -11,7 +11,6 @@
 #include <drm_fourcc.h>
 
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -61,10 +60,9 @@ void seedBackground(const Event::SRenderStageEvent& event) {
     if (event.stage != RENDER_BEGIN || monitor->m_background)
         return;
 
-    // At boot, greetd binds the public boot wallpaper as wall0.png instead.
     // Upload with the render context current. The monitor keeps the texture
     // when the desktop config reload removes this listener.
-    auto texture = std::getenv("SHELL_TRANSITION_WALLPAPER") ? g_pHyprRenderer->loadAsset("wall0.png") : publishedWallpaper(monitor->m_name);
+    auto texture = publishedWallpaper(monitor->m_name);
     if (texture && texture->ok()) {
         monitor->m_background = std::move(texture);
         monitor->m_backgroundOpacity->setValueAndWarp(1.F);

@@ -255,8 +255,8 @@ fn query(program: &str, args: &[&str]) -> Option<String> {
 pub fn desktop(app: &gtk::Application) {
     // Keep the helper alive if output discovery is briefly empty.
     let hold = app.hold();
-    // Boot images supply one wallpaper for both compositors. Otherwise use what
-    // the greeter showed, without reading its configuration.
+    // Use what the greeter showed, without reading its configuration. Tests and
+    // other callers can replace the image.
     let wallpaper = std::env::var_os("SHELL_TRANSITION_WALLPAPER")
         .map_or_else(|| Path::new(shell::ASSETS).join("wallpaper"), Into::into);
     if let Some(display) = gdk::Display::default() {
