@@ -63,8 +63,7 @@ Setup links the configuration under `~/.config`, creates missing Matugen
 palettes without running reload hooks, and reloads the systemd user manager.
 It backs up conflicting files, directories and symlinks beside their original
 paths as `*.bak.<timestamp>`. Reruns preserve existing palettes, service
-masks and Luma preferences. On a laptop, export `HYPRLAND_PROFILE=laptop`
-before starting Hyprland.
+masks and Luma preferences. Hyprland and the greeter installer select the laptop profile when Linux reports a connected eDP panel on any GPU. Otherwise they select the desktop profile.
 
 Use `INSTALL_SYSTEM_CONFIG=0 ./setup.sh` to skip sudo, the private greeter
 backend build and system installation. Otherwise, when sudo is available,
@@ -391,7 +390,7 @@ default zone, use `nmcli connection modify "PROFILE" connection.zone ""`.
 
 ## Configuration Notes
 
-- Hyprland loads `hypr/hyprland.lua` and native Lua modules in `hypr/hyprland-config/` (Hyprland 0.55+). Desktop is the default; set `HYPRLAND_PROFILE=laptop` before starting Hyprland, or use `--config ~/.config/hypr/hyprland-config/laptop.lua`. Matugen generates `hypr/colors.lua` and reloads the palette. Vigil, Luma, TV mode, and display helpers use the Lua IPC API; rebuild the tools when migrating.
+- Hyprland loads `hypr/hyprland.lua` and native Lua modules in `hypr/hyprland-config/` (Hyprland 0.55+). To override detection, set `HYPRLAND_PROFILE=laptop` or `HYPRLAND_PROFILE=desktop` before starting Hyprland, or use `--config ~/.config/hypr/hyprland-config/laptop.lua`. Matugen generates `hypr/colors.lua` and reloads the palette. Vigil, Luma, TV mode, and display helpers use the Lua IPC API; rebuild the tools when migrating.
 - Hyprland seeds each profile once from `hypr/monitor_layouts/default.lua` (desktop) or `hypr/monitor_layouts/laptop.lua`. At login, `hypr/monitors.lua` links to the active local copy, `monitors-desktop.lua` or `monitors-laptop.lua`. Git ignores all three so nwg-displays edits stay on this machine. Desktop game modes only change the desktop copy. To reset a profile, remove its local copy while logged out and start that profile again. Niri uses `niri/outputs.kdl`.
 - `scripts/awww_wallpapers.conf` maps wallpapers to outputs. `awww-daemon.service` owns the sole wallpaper daemon; `awww-wallpaper.service` applies images and follows output changes.
 - The filenames under `wallpapers/` identify the original Wallhaven images.

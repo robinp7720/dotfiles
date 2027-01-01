@@ -29,6 +29,30 @@ HYPRLAND_PROFILE=laptop verify "$TEMP_ROOT/hypr/hyprland.lua"
 verify "$TEMP_ROOT/hypr/hyprland-config/desktop.lua"
 verify "$TEMP_ROOT/hypr/hyprland-config/laptop.lua"
 
+# Exercise the real entry point and the greeter's standalone Lua loader with
+# synthetic DRM connectors, including a panel on a secondary GPU.
+profile_file="$TEMP_ROOT/hypr/hyprland-config/profile.lua"
+sed -i "s|/sys/class/drm|$TEMP_ROOT/drm|" "$profile_file"
+check_profile() {
+  local expected="$1" override="${2:-}"
+  [[ "$(HYPRLAND_PROFILE="$override" lua -e 'print(dofile(arg[1]))' - "$profile_file" </dev/null)" == "$expected" ]]
+  for name in laptop desktop; do
+    printf 'assert("%s" == "%s", "wrong profile")\n' "$name" "$expected" > "$TEMP_ROOT/hypr/monitors-$name.lua"
+  done
+  HYPRLAND_PROFILE="$override" verify "$TEMP_ROOT/hypr/hyprland.lua"
+}
+mkdir -p "$TEMP_ROOT/drm/card0-DP-1"
+echo connected > "$TEMP_ROOT/drm/card0-DP-1/status"
+check_profile desktop
+check_profile laptop laptop
+mkdir -p "$TEMP_ROOT/drm/card0-eDP-1" "$TEMP_ROOT/drm/card12-eDP-2"
+echo disconnected > "$TEMP_ROOT/drm/card0-eDP-1/status"
+check_profile desktop
+echo connected > "$TEMP_ROOT/drm/card12-eDP-2/status"
+check_profile laptop
+check_profile desktop desktop
+rm "$TEMP_ROOT/hypr/monitors-"{desktop,laptop}.lua
+
 # Render a representative palette and check its native Lua types as well.
 python3 - "$ROOT" "$TEMP_ROOT/hypr/colors.lua" <<'PY'
 from pathlib import Path
