@@ -23,6 +23,13 @@ assert not hidden('text', [('1000', ('Hyprland',))])
 assert not hidden('graphics', [('1000', ('[fbcon]',))])
 assert not hidden('graphics', [('1100', ('Hyprland',))])
 assert not hidden('graphics', [])
+splash = [('1000', ('plymouthd',))]
+assert hidden('graphics', splash, 'plymouthd')
+assert not hidden('graphics', splash)
+assert not hidden('text', splash, 'plymouthd')
+assert not hidden('graphics', [('1000', ('[fbcon]',))], 'plymouthd')
+assert not hidden('graphics', [('1000', ('Hyprland',))], 'plymouthd')
+assert not hidden('graphics', [('1100', ('plymouthd',))], 'plymouthd')
 rows = [bytes([y % 251])*width*4 for y in range(height)]
 image = padded(b''.join(rows), pitch)
 assert len(image) == pitch * height

@@ -57,7 +57,7 @@ sed 's|^wallpaper = .*|wallpaper = "/run/odyssey/background.png"|' /etc/shell-gr
 sed -e 's|^Exec=/usr/bin/systemd-cat|Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat|' \
   -e 's| -- /usr/bin/start-hyprland$| -- /run/odyssey/launch.sh desktop|' \
   /etc/shell-greeter/wayland-sessions/hyprland.desktop > "$work/files/hyprland.desktop"
-chmod 644 "$work/files/"{*.toml,*.desktop}
+chmod 644 "$work/files/"{greeter.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"
 grep -Fq 'wallpaper = "/run/odyssey/background.png"' "$work/files/greeter.toml"
 grep -Fxq 'Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat --identifier=odyssey-hyprland --level-prefix=no -- /run/odyssey/launch.sh desktop' "$work/files/hyprland.desktop"
@@ -177,7 +177,12 @@ if compgen -G '/sys/firmware/efi/efivars/LoaderEntryOneShot-*' >/dev/null; then
   echo 'An existing one-shot boot is pending. Leaving it unchanged.' >&2
   exit 1
 fi
-verify_default arch-linux.efi
+baseline=arch-linux.efi
+if [[ $mode == --stage ]] && verify_default arch-odyssey.efi; then
+  baseline=arch-odyssey.efi
+  sha256sum "/boot/EFI/Linux/$baseline" >> "$work/keep.sha256"
+fi
+verify_default "$baseline"
 if [[ $mode == --install ]]; then
   source "$here/install.sh"
   exit 0
@@ -196,7 +201,7 @@ cp "$work/test.efi" "$image.tmp"
 cmp "$work/test.efi" "$image.tmp"
 mv "$image.tmp" "$image"
 sync -f /boot
-verify_default arch-linux.efi
+verify_default "$baseline"
 grep -Fq "$id" "$work/entries"
 touch "$work/selected"
 bootctl set-oneshot "$id"
@@ -205,4 +210,4 @@ sha256sum -c "$work/keep.sha256"
 cmp "$work/test.efi" "$image"
 trap 'rm -rf -- "$work"' EXIT
 grep -E 'title:| id:' "$work/entries"
-echo 'Verified one-shot selection. The persistent default remains arch-linux.efi.'
+echo "Verified one-shot selection. The persistent default remains $baseline."

@@ -77,13 +77,13 @@ def framebuffer_pitch(fd):
     return console_stride(fixed, variable)
 
 
-def hidden(mode, cards):
+def hidden(mode, cards, owner="Hyprland"):
     return mode == 'graphics' and bool(cards) and all(
-        active.count('1') == 1 and owners == ('Hyprland',) for active, owners in cards
+        active.count('1') == 1 and owners == (owner,) for active, owners in cards
     )
 
 
-def prepare_console(sample):
+def prepare_console(sample, owner="Hyprland"):
     # A stock text VT must remain usable. Never change its mode, bind a driver,
     # write over a visible console, or touch a different display configuration.
     with gzip.open('/run/odyssey/console.bgra.gz', 'rb') as image:
@@ -94,7 +94,7 @@ def prepare_console(sample):
         if pitch is None:
             return 'unsupported framebuffer'
         data = padded_image(pixels, pitch)
-        if Path('/sys/class/tty/tty0/active').read_text().strip() != 'tty1' or not hidden(*sample()):
+        if Path('/sys/class/tty/tty0/active').read_text().strip() != 'tty1' or not hidden(*sample(), owner=owner):
             return 'console not safely hidden'
         written = os.write(fd, data)
         if written != len(data):
@@ -104,14 +104,35 @@ def prepare_console(sample):
         os.close(fd)
 
 
+def display_sampler():
+    states = sorted({p.resolve() for p in Path('/sys/kernel/debug/dri').glob('[0-9]*/state')})
+
+    def sample():
+        return tty_mode(), [display(path.read_text()) for path in states]
+
+    return sample
+
+
+def trace_greeter():
+    sample = display_sampler()
+    previous = None
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        current = sample()
+        if current != previous:
+            print('Splash handoff', current)
+            previous = current
+        if hidden(*current):
+            break
+        time.sleep(.025)
+
+
 def main():
     fd = greeter_fd()
     if fd is None:
         print('No greeter to observe')
         return
-    states = sorted({p.resolve() for p in Path('/sys/kernel/debug/dri').glob('[0-9]*/state')})
-    def sample():
-        return tty_mode(), [display(path.read_text()) for path in states]
+    sample = display_sampler()
 
     try:
         print('Handoff console', prepare_console(sample))
@@ -140,5 +161,11 @@ if __name__ == '__main__':
             if not pitch:
                 raise SystemExit('Console layout unsupported, skipping trial')
             print(f'Console layout verified, pitch {pitch}')
+    elif sys.argv[1:] == ['--splash']:
+        sample = display_sampler()
+        print('Splash display', sample())
+        print('Splash console', prepare_console(sample, 'plymouthd'))
+    elif sys.argv[1:] == ['--trace-greeter']:
+        trace_greeter()
     elif len(sys.argv) == 1:
         main()

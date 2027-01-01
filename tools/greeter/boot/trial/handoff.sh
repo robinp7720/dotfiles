@@ -14,6 +14,8 @@ report_mode() {
 case "$1" in
   park)
     report_mode splash
+    # Prepare fbcon while Plymouth still owns scanout. Never hold up login on failure.
+    timeout -k 1 1 /usr/bin/python -I -S -u /run/odyssey/observe.py --splash || :
     if timeout -k 1 2 plymouth deactivate; then
       touch /run/odyssey/parked
       printf 'Plymouth deactivated. Waiting for the greeter frame.\n'
@@ -21,6 +23,7 @@ case "$1" in
       echo 'Using the stock Plymouth quit path.'
     fi ;;
   finish)
+    /usr/bin/python -I -S -u /run/odyssey/observe.py --trace-greeter &
     # Only test for existence. Never read or execute data supplied by the greeter.
     for ((i=0;i<140;i++)); do
       if [[ -f /run/user/965/odyssey-panel ]]; then
