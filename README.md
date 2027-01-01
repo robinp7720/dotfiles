@@ -392,7 +392,7 @@ default zone, use `nmcli connection modify "PROFILE" connection.zone ""`.
 ## Configuration Notes
 
 - Hyprland loads `hypr/hyprland.lua` and native Lua modules in `hypr/hyprland-config/` (Hyprland 0.55+). Desktop is the default; set `HYPRLAND_PROFILE=laptop` before starting Hyprland, or use `--config ~/.config/hypr/hyprland-config/laptop.lua`. Matugen generates `hypr/colors.lua` and reloads the palette. Vigil, Luma, TV mode, and display helpers use the Lua IPC API; rebuild the tools when migrating.
-- Monitor layouts live in `hypr/monitor_layouts/`, `hypr/monitors.lua`, and `niri/outputs.kdl`. Update connector names when hardware changes.
+- Hyprland seeds each profile once from `hypr/monitor_layouts/default.lua` (desktop) or `hypr/monitor_layouts/laptop.lua`. At login, `hypr/monitors.lua` links to the active local copy, `monitors-desktop.lua` or `monitors-laptop.lua`. Git ignores all three so nwg-displays edits stay on this machine. Desktop game modes only change the desktop copy. To reset a profile, remove its local copy while logged out and start that profile again. Niri uses `niri/outputs.kdl`.
 - `scripts/awww_wallpapers.conf` maps wallpapers to outputs. `awww-daemon.service` owns the sole wallpaper daemon; `awww-wallpaper.service` applies images and follows output changes.
 - The filenames under `wallpapers/` identify the original Wallhaven images.
 - Personal shell settings can remain in `~/.config/environment`. Setup preserves that file; it is not needed by the desktop helpers and should not be copied into Git with credentials.

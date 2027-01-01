@@ -39,3 +39,8 @@ hypr/colors.lua
 
 # Wallpaper adapter config lock
 scripts/awww_wallpapers.conf.lock
+
+# Active nwg-displays link and per-profile monitor overrides
+/hypr/monitors.lua
+/hypr/monitors-desktop.lua
+/hypr/monitors-laptop.lua

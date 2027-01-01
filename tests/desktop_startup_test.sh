@@ -94,12 +94,18 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
     loginctl.write_text('#!/bin/sh\n[ "$1" = show-user ] && echo 77\n')
     loginctl.chmod(0o755)
 
+    config = temp / "config"
+    (config / "hypr/scripts").mkdir(parents=True)
+    (config / "hypr/scripts/select_monitors.sh").symlink_to(root / "hypr/scripts/select_monitors.sh")
+    (config / "hypr/monitor_layouts").symlink_to(root / "hypr/monitor_layouts")
+
     def run(compositor, fail='', missing='', loaded=len(services), session_id='42'):
         state_path = temp / 'state.json'
         state_path.write_text(json.dumps({'calls': [], 'rate_limited': bool(loaded), 'loaded': loaded}))
         env = dict(os.environ)
         env.pop('DISPLAY', None)  # Optional, absent in some Wayland sessions.
         env.update(
+            XDG_CONFIG_HOME=str(config), HYPRLAND_PROFILE='laptop',
             PATH=f'{bin_dir}:{env["PATH"]}',
             XDG_SESSION_CLASS='user', XDG_SESSION_ID=session_id,
             STARTUP_TEST_STATE=str(state_path), STARTUP_TEST_FAIL=fail,
@@ -113,6 +119,8 @@ with tempfile.TemporaryDirectory(prefix='desktop-startup-test-') as temp:
             ['bash', str(root / 'scripts/start_desktop_services.sh'), compositor],
             env=env, text=True, capture_output=True,
         )
+        if compositor == 'hyprland' and not missing:
+            assert (config / 'hypr/monitors.lua').readlink() == Path('monitors-laptop.lua')
         state = json.loads(state_path.read_text())
         if (fail and fail != 'transition') or missing:
             assert result.returncode != 0, (compositor, fail, missing)

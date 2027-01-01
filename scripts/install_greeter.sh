@@ -35,7 +35,18 @@ staging="$(mktemp -d)"
 trap 'rm -rf -- "$staging"' EXIT
 cp "$ROOT/shell-greeter/hyprland.lua" "$staging/hyprland.lua"
 monitors="$ROOT/hypr/monitors.lua"
-[[ -f "$monitors" ]] || monitors="$ROOT/hypr/monitor_layouts/default.lua"
+profile="${2:-${HYPRLAND_PROFILE:-}}"
+case "$profile" in
+  laptop) monitors="$ROOT/hypr/monitors-laptop.lua" ;;
+  desktop) monitors="$ROOT/hypr/monitors-desktop.lua" ;;
+esac
+if [[ ! -f "$monitors" ]]; then
+  if [[ "$profile" == laptop ]]; then
+    monitors="$ROOT/hypr/monitor_layouts/laptop.lua"
+  else
+    monitors="$ROOT/hypr/monitor_layouts/default.lua"
+  fi
+fi
 cp "$monitors" "$staging/monitors.lua"
 chmod 755 "$staging"
 handoff="$ROOT/tools/greeter/target/handoff"

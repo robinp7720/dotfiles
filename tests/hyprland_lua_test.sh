@@ -19,6 +19,7 @@ verify() {
 }
 
 mkdir -p "$TEMP_ROOT/hypr/hyprland-config" "$TEMP_ROOT/greeter"
+cp -r "$ROOT/hypr/monitor_layouts" "$TEMP_ROOT/hypr/"
 cp "$ROOT/hypr/hyprland.lua" "$TEMP_ROOT/hypr/"
 cp "$ROOT/hypr/hyprland-config/"*.lua "$TEMP_ROOT/hypr/hyprland-config/"
 
@@ -38,7 +39,7 @@ assert '{{' not in source
 Path(sys.argv[2]).write_text(source)
 PY
 for layout in "$ROOT/hypr/monitor_layouts/"*.lua; do
-  cp "$layout" "$TEMP_ROOT/hypr/monitors.lua"
+  cp "$layout" "$TEMP_ROOT/hypr/monitors-desktop.lua"
   HYPRLAND_PROFILE=desktop verify "$TEMP_ROOT/hypr/hyprland.lua"
 done
 
@@ -89,6 +90,10 @@ cat > "$TEMP_ROOT/bin/hyprctl" <<'MOCK'
 printf 'reload\n' >> "$RELOAD_LOG"
 MOCK
 chmod +x "$TEMP_ROOT/bin/hyprctl"
+export HYPRLAND_PROFILE=desktop
+export XDG_CONFIG_HOME="$TEMP_ROOT/home/.config"
+select_profile="$ROOT/hypr/scripts/select_monitors.sh"
+"$select_profile" desktop
 for mode in default game game_external; do
   HOME="$TEMP_ROOT/home" PATH="$TEMP_ROOT/bin:$PATH" RELOAD_LOG="$TEMP_ROOT/reloads" \
     bash "$ROOT/hypr/scripts/modes/$mode.sh"
@@ -100,5 +105,30 @@ if HOME="$TEMP_ROOT/home" bash "$ROOT/hypr/scripts/modes/apply_layout.sh" missin
   exit 1
 fi
 cmp "$ROOT/hypr/monitor_layouts/game_external.lua" "$TEMP_ROOT/home/.config/hypr/monitors.lua"
+
+# Simulate nwg-displays writing through the active link, then switch back.
+active="$XDG_CONFIG_HOME/hypr/monitors.lua"
+"$select_profile" laptop
+cmp "$ROOT/hypr/monitor_layouts/laptop.lua" "$active"
+printf '\n-- laptop adjustment\n' >> "$active"
+cp "$active" "$TEMP_ROOT/saved-laptop.lua"
+if bash "$ROOT/hypr/scripts/modes/default.sh" 2>/dev/null; then
+  echo 'Desktop mode should not apply on the laptop' >&2
+  exit 1
+fi
+"$select_profile" desktop
+cmp "$ROOT/hypr/monitor_layouts/game_external.lua" "$active"
+"$select_profile" laptop
+cmp "$TEMP_ROOT/saved-laptop.lua" "$active"
+
+# Each entry point must ignore a broken override belonging to the other profile.
+for profile in laptop desktop; do
+  other=desktop
+  [[ "$profile" == desktop ]] && other=laptop
+  cp "$XDG_CONFIG_HOME/hypr/monitors-$profile.lua" "$TEMP_ROOT/hypr/monitors-$profile.lua"
+  echo 'error("wrong profile")' > "$TEMP_ROOT/hypr/monitors-$other.lua"
+  HYPRLAND_PROFILE="$profile" verify "$TEMP_ROOT/hypr/hyprland.lua"
+  HYPRLAND_PROFILE="$other" verify "$TEMP_ROOT/hypr/hyprland-config/$profile.lua"
+done
 
 printf 'Hyprland Lua profiles, palettes, layouts, greeter, and mode switching verified.\n'

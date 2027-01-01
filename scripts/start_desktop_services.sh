@@ -6,6 +6,10 @@ set -euo pipefail
 case "${1:-}" in
   hyprland)
     : "${HYPRLAND_INSTANCE_SIGNATURE:?HYPRLAND_INSTANCE_SIGNATURE is required}"
+    # Point nwg-displays and greeter publication at the same layout before
+    # restarting the wallpaper watcher. A read-only config must not block login.
+    "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/select_monitors.sh" "${HYPRLAND_PROFILE:-desktop}" ||
+      echo "Could not select the active monitor layout" >&2
     export NIRI_SOCKET=
     ;;
   niri)
