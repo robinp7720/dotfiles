@@ -1,11 +1,15 @@
 //! Cosmetic handoff between independent greeter and desktop compositors.
 //! Authentication has already succeeded before the greeter calls this module.
-use crate::motion::reduced_motion;
+use crate::{
+    motion::reduced_motion,
+    shell::{self, Wallpapers},
+};
 use gtk4::{self as gtk, gdk, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::{
     cell::{Cell, RefCell},
     io::Write,
+    path::Path,
     process::{Command, Stdio},
     rc::Rc,
     sync::{
@@ -26,18 +30,18 @@ fn smooth(t: f64) -> f64 {
 
 struct Surface {
     window: gtk::ApplicationWindow,
+    content: gtk::Overlay,
     area: gtk::DrawingArea,
-    picture: Option<gtk::Picture>,
     painted_opaque: Rc<Cell<bool>>,
 }
 struct Curtain {
     app: gtk::Application,
     alpha: Cell<f64>,
-    wallpaper: Option<gdk::Texture>,
+    wallpapers: Wallpapers,
     surfaces: RefCell<Vec<Surface>>,
 }
 impl Curtain {
-    fn new(app: &gtk::Application, alpha: f64) -> Option<Rc<Self>> {
+    fn new(app: &gtk::Application, alpha: f64, wallpapers: Wallpapers) -> Option<Rc<Self>> {
         if reduced_motion() || !gtk4_layer_shell::is_supported() {
             return None;
         }
@@ -54,8 +58,7 @@ impl Curtain {
         let curtain = Rc::new(Self {
             app: app.clone(),
             alpha: Cell::new(alpha),
-            wallpaper: std::env::var_os("SHELL_TRANSITION_WALLPAPER")
-                .and_then(|path| gdk::Texture::from_file(&gtk::gio::File::for_path(path)).ok()),
+            wallpapers,
             surfaces: RefCell::new(Vec::new()),
         });
         curtain.monitors();
@@ -99,36 +102,42 @@ impl Curtain {
             });
             let area = gtk::DrawingArea::new();
             let painted_opaque = Rc::new(Cell::new(false));
-            let painted = painted_opaque.clone();
+            let drawn = Rc::new(Cell::new(false));
+            let opaque = drawn.clone();
             let weak = Rc::downgrade(self);
             area.set_draw_func(move |_, cr, _, _| {
                 if let Some(curtain) = weak.upgrade() {
-                    let alpha = curtain.alpha.get();
-                    if curtain.wallpaper.is_none() {
-                        cr.set_source_rgba(0.0, 0.0, 0.0, alpha);
-                        let _ = cr.paint();
-                    }
-                    painted.set(alpha >= 1.0);
+                    cr.set_source_rgb(0.0, 0.0, 0.0);
+                    let _ = cr.paint();
+                    opaque.set(curtain.alpha.get() >= 1.0);
                 }
             });
-            let picture = self.wallpaper.as_ref().map(|texture| {
-                let image = gtk::Picture::for_paintable(texture);
-                image.set_can_shrink(true);
-                image.set_content_fit(gtk::ContentFit::Cover);
-                image.set_opacity(self.alpha.get());
-                image
+            // Drawing only records the frame; uploading a wallpaper takes longer.
+            // GTK starts another frame once the compositor has taken this one.
+            let painted = painted_opaque.clone();
+            area.add_tick_callback(move |_, _| {
+                painted.set(drawn.get());
+                if drawn.get() {
+                    glib::ControlFlow::Break
+                } else {
+                    glib::ControlFlow::Continue
+                }
             });
-            let overlay = gtk::Overlay::new();
-            overlay.set_child(Some(&area));
-            if let Some(image) = &picture {
-                overlay.add_overlay(image);
+            let content = gtk::Overlay::new();
+            content.set_child(Some(&area));
+            // The session keeps its wallpaper and rail. Without an image there
+            // is nothing to continue, so cover the change with plain black.
+            if let Some(image) = self.wallpapers.picture(&monitor) {
+                content.add_overlay(&image);
+                content.add_overlay(&shell::rail());
             }
-            window.set_child(Some(&overlay));
+            content.set_opacity(self.alpha.get());
+            window.set_child(Some(&content));
             window.present();
             surfaces.push(Surface {
                 window,
+                content,
                 area,
-                picture,
                 painted_opaque,
             });
         }
@@ -139,9 +148,7 @@ impl Curtain {
     fn alpha(&self, alpha: f64) {
         self.alpha.set(alpha);
         for surface in self.surfaces.borrow().iter() {
-            if let Some(picture) = &surface.picture {
-                picture.set_opacity(alpha);
-            }
+            surface.content.set_opacity(alpha);
             surface.area.queue_draw();
         }
     }
@@ -157,8 +164,8 @@ impl Curtain {
 }
 
 /// Called only after greetd acknowledges StartSession; errors remain fully visible.
-pub fn greeter(app: &gtk::Application, preview: bool) {
-    let Some(curtain) = Curtain::new(app, 0.0) else {
+pub fn greeter(app: &gtk::Application, wallpaper: &Path, preview: bool) {
+    let Some(curtain) = Curtain::new(app, 0.0, Wallpapers::new(wallpaper)) else {
         if !preview {
             app.quit();
         }
@@ -248,7 +255,14 @@ fn query(program: &str, args: &[&str]) -> Option<String> {
 pub fn desktop(app: &gtk::Application) {
     // Keep the helper alive if output discovery is briefly empty.
     let hold = app.hold();
-    let Some(curtain) = Curtain::new(app, 1.0) else {
+    // Boot images supply one wallpaper for both compositors. Otherwise use what
+    // the greeter showed, without reading its configuration.
+    let wallpaper = std::env::var_os("SHELL_TRANSITION_WALLPAPER")
+        .map_or_else(|| Path::new(shell::ASSETS).join("wallpaper"), Into::into);
+    if let Some(display) = gdk::Display::default() {
+        shell::install_css(&display, &Path::new(shell::ASSETS).join("theme.css"));
+    }
+    let Some(curtain) = Curtain::new(app, 1.0, Wallpapers::new(&wallpaper)) else {
         app.quit();
         return;
     };

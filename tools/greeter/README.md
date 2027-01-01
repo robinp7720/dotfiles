@@ -1,6 +1,7 @@
 # Shell greeter
 
-Rust/GTK4 login surface for greetd, styled with the desktop's industrial shell.
+Rust/GTK4 login surface for greetd. It shows the desktop's rail, wallpapers and
+Vigil Auth panel before login (see [the design contract](../../matugen/UI_STYLE.md)).
 Authentication stays in greetd/PAM; the greeter only sends protocol requests and
 renders their replies. It supports arbitrary secret/visible prompts, information,
 errors, cancellation, remembered accounts/sessions, and installed Wayland/X11
@@ -29,8 +30,8 @@ Run previews in an isolated layer-shell compositor, since the panel takes keyboa
 focus. Preview never opens GREETD_SOCK, writes remembered state, starts desktops,
 or invokes power commands. Enter `wrong` for an authentication error, `otp` for a
 second visible prompt, or `disconnect` for a simulated service failure. Other
-responses complete the demonstration. Success previews the fade to black and
-back, then leaves the preview open.
+responses complete the demonstration. Success previews the fade to the wallpaper
+and back, then leaves the preview open.
 
 For an end-to-end GTK test against a fake greetd socket, run
 `tests/greeter_wayland_smoke.py` with the three isolated compositor environment
@@ -46,11 +47,11 @@ can replace the live activation environment and stop the live desktop services.
 
 ## Interaction motion
 
-The clock, form, and footer enter with a short staggered slide and fade. Buttons
-have a small spring return; new prompts slide in, rejected answers nudge the
-response area, and accepted launch shows a checkmark while the form lifts into
-the existing fade. Motion never delays authentication or focus. Pressing a key
-or pointer button settles the entrance immediately. Interrupted effects continue
+The panel enters with a short slide and fade; the rail stays still. Buttons have
+a small spring return; new prompts slide in, rejected answers nudge the response
+area, and accepted launch shows a checkmark while the panel lifts into the
+existing fade. Motion never delays authentication or focus. Pressing a key or
+pointer button settles the entrance immediately. Interrupted effects continue
 from their current position; settled and unmapped widgets release their frame
 callbacks. The wallpaper stays static.
 
@@ -93,9 +94,23 @@ Run `python3 tests/greeter_tty_test.py` to check output routing on a pseudo-TTY.
 
 After greetd acknowledges session launch, the greeter covers every output
 over 240 ms before exiting. Failed authentication or launch never fades the UI.
-The default cover and compositor backgrounds are black. Setting
-`SHELL_TRANSITION_WALLPAPER` to a readable image uses that image for both
-the greeter fade and desktop reveal. An unreadable image falls back to black.
+The cover shows each output's published wallpaper and an empty rail, so only the
+panel and the rail's contents appear to leave. The desktop reveal starts from
+the same picture. An unreadable image falls back to black. Setting
+`SHELL_TRANSITION_WALLPAPER` to an image replaces the published one for the
+desktop reveal, as the Odyssey boot images do.
+
+Between the two, Hyprland would clear its first frames to black. The
+`login-background` plugin draws the published wallpaper from the first frame.
+The session entry sets `ODYSSEY_DEFER_PLUGINS=1`, which also moves the desktop
+plugins behind the curtain. Without a compatible plugin build, a black gap remains.
+
+Keep the greeter's display mode equal to the desktop's. On Odyssey a change of
+color format or colorimetry is a full modeset, and blocked the display for about
+1.3 seconds each time. The desktop therefore publishes its monitor layout, which
+`hyprland.lua` applies over the snapshot made at installation. Count the remaining
+ones after a login with
+`journalctl -b -t odyssey-hyprland -g 'drm: Modesetting' -o short-monotonic`.
 
 The fade alone cannot prevent a monitor losing its signal. Aquamarine 0.16.0
 explicitly disables KMS outputs during backend destruction. The greeter's
@@ -301,12 +316,19 @@ The installed library and its manifest live under
 Renaming its `system.sha256` manifest disables the private backend for subsequent
 greeter launches and restores the standard library without changing the UI.
 
-The existing wallpaper watcher publishes a validated image/palette pair using an
-atomic `current` symlink in `/var/cache/shell-greeter`. Only the desktop owner can
-publish assets; the greeter only reads them. Generation failure retains the old
-pair, including one previous generation. `--greeter-only` generates only this
-palette and wallpaper; it does not reload the desktop. The pre-login process
-resolves both asset paths to the same generation at startup.
+The wallpaper watcher publishes what the desktop shows, using an atomic `current`
+symlink in `/var/cache/shell-greeter`: Vigil's `colors.css` as `theme.css`, the
+default image as `wallpaper`, other images by connector in `outputs/`, and the
+values from `monitors.lua` in `monitors`. It runs at session start, after a
+wallpaper or theme change, and after a Hyprland reload. Unchanged assets are left
+alone. `--greeter-only` publishes without touching the desktop.
+
+Only the desktop owner can publish assets; the greeter only reads them. It never
+runs the owner's code: colors must be plain definitions, and the monitor layout
+is a line of values per output, checked again by the greeter's compositor.
+Disabled outputs are left out so a docked layout cannot blank the login screen.
+A failed publication retains the old generation, and one previous generation is
+kept. The pre-login process resolves all paths to one generation at startup.
 
 The installer adds optional `pam_gnome_keyring.so` authentication and session
 hooks to the existing Arch `/etc/pam.d/greetd` stack. PAM uses the password

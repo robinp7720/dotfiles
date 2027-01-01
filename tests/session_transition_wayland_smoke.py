@@ -72,15 +72,21 @@ try:
                                     env=dict(child_env, **(extra_env or {})),
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
+        # Black needs an explicitly unreadable image: this machine may have real
+        # assets in /var/cache for the curtain to continue.
+        plain = {'SHELL_TRANSITION_WALLPAPER': str(temp / 'missing/wall.png')}
+
         def covered(process, color=(0, 0, 0)):
             assert select.select([process.stdout], [], [], 2)[0], 'No first-frame handshake'
             assert process.stdout.readline() == 'ready\n'
             assert len(curtains()) == len(outputs), 'Not every output is covered'
             for output in outputs:
                 image = screenshot(output)
-                assert image.getpixel((20, 20)) == color, 'Handshake preceded opaque frame'
+                assert image.getpixel((20, 300)) == color, 'Handshake preceded opaque frame'
+                # The rail continues with the wallpaper, and only with it.
+                assert (image.getpixel((20, 20)) == color) == (color == (0, 0, 0)), 'Wrong rail'
 
-        process = launch()
+        process = launch(plain)
         try:
             covered(process)
             signal.touch()
@@ -88,7 +94,7 @@ try:
             deadline = time.monotonic() + 3
             while process.poll() is None and time.monotonic() < deadline:
                 image = screenshot(outputs[0])
-                samples.append(image.getpixel((20, 20))[2])
+                samples.append(image.getpixel((20, 300))[2])
                 time.sleep(.025)
             _, error = process.communicate(timeout=1)
             assert process.returncode == 0 and not error, error
@@ -117,9 +123,28 @@ try:
                 process.kill()
                 process.wait()
 
+        # Each output continues its own published wallpaper.
+        signal.unlink()
+        (temp / 'outputs').mkdir()
+        own = (40, 120, 200)
+        Image.new('RGB', (32, 32), own).save(temp / 'outputs' / outputs[0], 'PNG')
+        process = launch({'SHELL_TRANSITION_WALLPAPER': str(wallpaper)})
+        try:
+            assert select.select([process.stdout], [], [], 2)[0] and process.stdout.readline() == 'ready\n'
+            shown = [screenshot(output).getpixel((20, 300)) for output in outputs]
+            assert shown == [own] + [color] * (len(outputs) - 1), shown
+            signal.touch()
+            _, error = process.communicate(timeout=3)
+            assert process.returncode == 0 and not error, error
+            print('Per-output wallpapers covered their outputs, with the default elsewhere.')
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
         signal.unlink()
         started = time.monotonic()
-        process = launch({'SHELL_TRANSITION_WALLPAPER': str(temp / 'missing.png')})
+        process = launch(plain)
         try:
             covered(process)
             _, error = process.communicate(timeout=6)

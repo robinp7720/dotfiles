@@ -90,7 +90,7 @@ sed 's|/usr/local/libexec/shell-greeter-compositor|/run/odyssey/start.sh|' /etc/
 sed 's|^wallpaper = .*|wallpaper = "/run/odyssey/background.png"|' /etc/shell-greeter/config.toml > "$work/files/greeter.toml"
 # The last trial's private mounts may still be visible while preparing this one.
 sed -e 's|^Exec=/usr/bin/systemd-cat|Exec=/usr/bin/env SHELL_TRANSITION_WALLPAPER=/run/odyssey/background.png /usr/bin/systemd-cat|' \
-  -e 's| -- /usr/bin/start-hyprland$| -- /run/odyssey/launch.sh desktop|' \
+  -e 's| -- .*/usr/bin/start-hyprland$| -- /run/odyssey/launch.sh desktop|' \
   /etc/shell-greeter/wayland-sessions/hyprland.desktop > "$work/files/hyprland.desktop"
 chmod 644 "$work/files/"{greeter.toml,*.desktop}
 grep -Fq '/run/odyssey/start.sh' "$work/files/greetd.toml"

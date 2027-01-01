@@ -68,8 +68,10 @@ with tempfile.TemporaryDirectory(prefix='greeter-motion-frames-') as temp:
                     frame = capture()
                     frames.append((time.monotonic() - started, frame))
                     time.sleep(.015)
-                # The date has no caret, spinner, or minute rollover; changes are entrance motion.
-                crops = [frame.crop((20, 76, 415, 112)).tobytes() for _, frame in frames]
+                # The title has no caret, spinner, or minute rollover; changes are entrance motion.
+                width, height = frames[0][1].size
+                title = (width // 2 - 150, height // 2 - 130, width // 2 + 150, height // 2 - 60)
+                crops = [frame.crop(title).tobytes() for _, frame in frames]
                 if reduced:
                     assert len(set(crops)) == 1, 'Reduced-motion entrance changed between frames'
                 else:
@@ -77,21 +79,21 @@ with tempfile.TemporaryDirectory(prefix='greeter-motion-frames-') as temp:
                     time.sleep(.2)
                     settled = capture()
                     time.sleep(.08)
-                    assert settled.crop((20, 76, 415, 112)).tobytes() == capture().crop((20, 76, 415, 112)).tobytes(), 'Entrance did not settle'
+                    assert settled.crop(title).tobytes() == capture().crop(title).tobytes(), 'Entrance did not settle'
                     frames.append((time.monotonic() - started, settled))
                     if directory := os.environ.get('GREETER_TEST_ARTIFACT_DIR'):
                         destination = Path(directory)
                         destination.mkdir(parents=True, exist_ok=True)
                         frames[-1][1].save(destination / 'motion-login.png')
                         chosen = [frames[round(i * (len(frames) - 1) / 3)] for i in range(4)]
-                        height = frames[-1][1].height
+                        panel = (width // 2 - 220, 0, width // 2 + 220, height)
                         sheet = Image.new('RGB', (440 * 4, height + 28), '#171b1e')
                         draw = ImageDraw.Draw(sheet)
                         for i, (elapsed, frame) in enumerate(chosen):
                             draw.text((i * 440 + 24, 8), f'{elapsed * 1000:.0f} ms after mapping', fill='white')
-                            sheet.paste(frame.crop((0, 0, 440, height)), (i * 440, 28))
+                            sheet.paste(frame.crop(panel), (i * 440, 28))
                         sheet.save(destination / 'motion-entrance.png')
-                        panels = [frame.crop((0, 0, 440, height)) for _, frame in frames]
+                        panels = [frame.crop(panel) for _, frame in frames]
                         durations = [max(20, round((frames[i + 1][0] - frames[i][0]) * 1000))
                                      for i in range(len(frames) - 1)] + [1200]
                         panels[0].save(destination / 'motion-entrance.gif', save_all=True,

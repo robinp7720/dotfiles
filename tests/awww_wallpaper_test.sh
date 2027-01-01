@@ -9,10 +9,10 @@ trap 'rm -rf -- "$TEMP_ROOT"' EXIT
 mkdir -p "$TEMP_ROOT/bin" "$TEMP_ROOT/runtime"
 # Keep theme publication isolated from the installed greeter asset directory.
 cp "$ROOT/scripts/awww_wallpaper_watcher.sh" "$TEMP_ROOT/watcher.sh"
-printf '#!/bin/sh\nexit 0\n' >"$TEMP_ROOT/publish_greeter_theme.sh"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/publish.log"\n' "$TEMP_ROOT" >"$TEMP_ROOT/publish_greeter_theme.sh"
 chmod +x "$TEMP_ROOT/publish_greeter_theme.sh"
 touch "$TEMP_ROOT/wallpaper.png"
-printf 'default=%s\n' "$TEMP_ROOT/wallpaper.png" >"$TEMP_ROOT/wallpapers.conf"
+printf 'default=%s\nDP-1=%s\nDP-2=/missing.png\n' "$TEMP_ROOT/wallpaper.png" "$TEMP_ROOT/wallpaper.png" >"$TEMP_ROOT/wallpapers.conf"
 
 cat >"$TEMP_ROOT/bin/awww" <<'EOF'
 #!/usr/bin/env bash
@@ -56,6 +56,9 @@ AWWW_WALLPAPER_CONFIG="$TEMP_ROOT/wallpapers.conf" \
   || { printf 'watcher did not wait for the supervised daemon\n' >&2; exit 1; }
 grep -Fq -- 'img --outputs DP-1' "$TEMP_ROOT/awww.log" \
   || { printf 'watcher did not apply the configured wallpaper\n' >&2; exit 1; }
+# A wallpaper chosen without new colors still has to reach the greeter.
+grep -Fxq -- "$TEMP_ROOT/wallpaper.png DP-1=$TEMP_ROOT/wallpaper.png" "$TEMP_ROOT/publish.log" \
+  || { printf 'watcher did not publish the desktop wallpapers to the greeter\n' >&2; exit 1; }
 
 TEST_ROOT="$TEMP_ROOT" \
 PATH="$TEMP_ROOT/bin:/usr/bin:/bin" \

@@ -40,8 +40,13 @@ end
 -- the overview hooks can block rendering for several hundred milliseconds.
 if os.getenv("ODYSSEY_DEFER_PLUGINS") == "1" then
     local background = plugin_dir .. "login-background.so"
-    if os.getenv("SHELL_TRANSITION_WALLPAPER") == "/run/odyssey/background.png" and compatible(background) then
+    local boot = os.getenv("SHELL_TRANSITION_WALLPAPER") == "/run/odyssey/background.png"
+    -- Other logins continue the wallpaper the greeter published.
+    if (boot or read_file("/var/cache/shell-greeter/current/theme.css")) and compatible(background) then
         hl.plugin.load(background)
+        -- Hyprland draws the background image only with its logo enabled. The
+        -- reload below restores the plain background, by then under the curtain.
+        hl.config({ misc = { disable_hyprland_logo = false, force_default_wallpaper = 0 } })
     end
 
     local requested = false

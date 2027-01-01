@@ -203,10 +203,6 @@ apply_wallpaper() {
 }
 
 run_matugen() {
-  if ! "$RUN_MATUGEN"; then
-    return 0
-  fi
-
   if [ -z "$THEME_WALLPAPER" ]; then
     return 0
   fi
@@ -225,7 +221,22 @@ run_matugen() {
     >/dev/null; then
     printf 'Matugen theme generation failed for %s\n' "$THEME_WALLPAPER" >&2
     return 1
-  elif ! "$SCRIPT_DIR/publish_greeter_theme.sh" "$THEME_WALLPAPER"; then
+  fi
+  publish_greeter
+}
+
+# Give the greeter the same palette, wallpapers and monitor layout.
+publish_greeter() {
+  local image="${DEFAULT_WALLPAPER:-$THEME_WALLPAPER}"
+  local output
+  local outputs=()
+  [[ -f "$image" ]] || return 0
+  for output in "${!OUTPUT_WALLPAPERS[@]}"; do
+    if [[ -f "${OUTPUT_WALLPAPERS[$output]}" ]]; then
+      outputs+=("$output=${OUTPUT_WALLPAPERS[$output]}")
+    fi
+  done
+  if ! "$SCRIPT_DIR/publish_greeter_theme.sh" "$image" "${outputs[@]}" </dev/null; then
     printf 'Greeter theme publication failed; retaining the previous assets.\n' >&2
     return 1
   fi
@@ -341,6 +352,10 @@ watch_hypr() {
             known_outputs="$current_outputs"
           fi
           ;;
+        # Saving a monitor layout reloads Hyprland.
+        configreloaded*)
+          publish_greeter || true
+          ;;
       esac
     done
     return 0
@@ -398,22 +413,7 @@ if "$THEME_ONLY"; then
 fi
 
 if "$GREETER_ONLY"; then
-  if [[ ! -d /var/cache/shell-greeter || ! -w /var/cache/shell-greeter ]]; then
-    exit 0
-  fi
-  [[ -f "$THEME_WALLPAPER" ]] || { printf 'Theme wallpaper is unavailable.\n' >&2; exit 1; }
-  staging="$(mktemp -d)"
-  trap 'rm -rf -- "$staging"' EXIT
-  python3 - "$SCRIPT_DIR/../matugen/templates/shell-greeter.css" "$staging" <<'PYCONFIG'
-from pathlib import Path
-import json, sys
-source, destination = map(Path, sys.argv[1:])
-(destination / 'matugen.toml').write_text(
-    '[config]\n[templates.greeter]\ninput_path = ' + json.dumps(str(source.resolve())) +
-    '\noutput_path = ' + json.dumps(str(destination / 'theme.css')) + '\n')
-PYCONFIG
-  matugen image "$THEME_WALLPAPER" --prefer "$MATUGEN_PREFER" -c "$staging/matugen.toml"
-  "$SCRIPT_DIR/publish_greeter_theme.sh" "$THEME_WALLPAPER" "$staging/theme.css"
+  publish_greeter
   exit 0
 fi
 
@@ -423,7 +423,12 @@ if ! wait_for_daemon; then
 fi
 
 apply_wallpaper
-run_matugen
+if "$RUN_MATUGEN"; then
+  run_matugen
+else
+  # A wallpaper may have changed on one output without new colors.
+  publish_greeter || true
+fi
 
 if ! "$WATCH"; then
   exit 0

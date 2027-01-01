@@ -60,7 +60,25 @@ verify "$TEMP_ROOT/ipc.lua"
 # Greeter paths must work after installation, independently of the user's home.
 cp "$ROOT/shell-greeter/hyprland.lua" "$TEMP_ROOT/greeter/"
 cp "$ROOT/hypr/monitor_layouts/default.lua" "$TEMP_ROOT/greeter/monitors.lua"
+cat > "$TEMP_ROOT/monitors" <<'LAYOUT'
+eDP-1 2880x1800@120.0 0x0 1.2 - 10 auto 1
+DP-2 3840x2160@60.0 -2160x0 1.25 1 - - -
+DP-3 preferred auto auto - - - - ; os.exit()
+LAYOUT
+sed -i "s|/var/cache/shell-greeter/current/monitors|$TEMP_ROOT/monitors|" "$TEMP_ROOT/greeter/hyprland.lua"
 verify "$TEMP_ROOT/greeter/hyprland.lua"
+# The published layout wins over the installed snapshot and is never executed.
+lua - "$TEMP_ROOT/greeter/hyprland.lua" <<'LUA'
+local seen = {}
+local quiet = setmetatable({}, {__index = function() return function() end end})
+hl = setmetatable({monitor = function(m) seen[m.output] = m end}, {__index = quiet})
+require = function() end
+dofile(arg[1])
+local laptop, portrait = seen["eDP-1"], seen["DP-2"]
+assert(laptop.scale == 1.2 and laptop.bitdepth == 10 and laptop.cm == "auto" and laptop.vrr == 1 and laptop.transform == nil)
+assert(portrait.position == "-2160x0" and portrait.transform == 1 and portrait.cm == nil)
+assert(not seen["DP-3"], "malformed lines must be ignored")
+LUA
 
 # Exercise mode switching against a temporary HOME without moving live monitors.
 mkdir -p "$TEMP_ROOT/home/.config/hypr/monitor_layouts" "$TEMP_ROOT/bin"

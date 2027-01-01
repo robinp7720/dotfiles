@@ -1,44 +1,60 @@
-/* Bundled fallback palette; Matugen overrides these semantic colors. */
-@define-color greeter_surface #171b1e;
-@define-color greeter_item #24292d;
-@define-color greeter_hover #30363b;
-@define-color greeter_outline #4c555c;
-@define-color greeter_text #eef5f8;
-@define-color greeter_muted #9eacb4;
-@define-color greeter_primary #8ecbd6;
-@define-color greeter_on_primary #102027;
-@define-color greeter_error #ff8a80;
-@define-color greeter_warning #efc66f;
+/* Greeter additions to Vigil Auth's panel (bar/auth.css). Rail metrics follow
+   the desktop rail at the end of bar/style.css; keep both in step. */
+@define-color tertiary #e4c18d;
 * { font-family: "Cantarell", sans-serif; font-size: 14px; border-radius: 0; box-shadow: none; text-shadow: none; }
-window.greeter-background { background: @greeter_surface; }
-window.greeter-panel { background: @greeter_surface; color: @greeter_text; border: 1px solid @greeter_outline; }
-.panel-content { padding: 24px; }
-.clock { font-family: "0xProto", "0xProto Nerd Font", monospace; font-size: 40px; font-weight: 500; letter-spacing: -1px; }
-.title { font-size: 32px; font-weight: 700; margin-bottom: 12px; }
-.eyebrow, .muted { color: @greeter_muted; }
-.caption { color: @greeter_muted; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-.status { min-height: 48px; font-size: 13px; color: @greeter_muted; }
-.error { color: @greeter_error; }
-.warning { color: @greeter_warning; font-size: 12px; }
-.preview { color: @greeter_warning; font-family: "0xProto", "0xProto Nerd Font", monospace; font-size: 11px; }
-button, entry, passwordentry, dropdown > button {
-  min-height: 28px; padding: 8px 12px; border: 1px solid @greeter_outline;
-  background: @greeter_item; color: @greeter_text;
-  transition: background-color 160ms ease-out, border-color 160ms ease-out;
+window.greeter-background { background: @cockpit_shell; color: @cockpit_text; }
+window.greeter-panel { background: transparent; color: @cockpit_text; }
+
+.rail {
+  padding: 0 12px;
+  background: @cockpit_shell;
+  color: @cockpit_text;
+  border-bottom: 1px solid mix(@cockpit_shell, @cockpit_text, 0.10);
 }
-passwordentry entry { min-height: 0; padding: 0; border: none; background: transparent; }
-button:hover, dropdown > button:hover { background: @greeter_hover; }
-button:focus-visible, entry:focus-within, passwordentry:focus-within, dropdown:focus-within > button {
-  outline: 2px solid @greeter_primary; outline-offset: -2px;
+.rail-date { color: @cockpit_muted; font-size: 13px; }
+.rail-clock {
+  min-height: 30px;
+  margin: 6px 0 6px 8px;
+  padding: 0 16px;
+  background: mix(@cockpit_shell, @cockpit_text, 0.07);
 }
-button.primary { background: @greeter_primary; color: @greeter_on_primary; border-color: @greeter_primary; font-weight: 700; }
-button.primary:hover { background: mix(@greeter_primary, @greeter_text, 0.12); }
-button.primary:focus-visible { outline-color: @greeter_on_primary; outline-offset: -4px; }
-button.destructive { color: @greeter_error; }
-button:disabled { opacity: 0.5; }
-separator { min-height: 1px; background: @greeter_outline; }
-popover > contents { background: @greeter_surface; color: @greeter_text; border: 1px solid @greeter_outline; padding: 4px; }
+.rail-clock label { font-family: "0xProto", "0xProto Nerd Font", monospace; font-weight: 600; }
+.rail button {
+  min-height: 30px;
+  margin: 6px 0;
+  padding: 0 10px;
+  background: transparent;
+  color: @cockpit_text;
+  border: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+.rail button:hover, .rail button:checked { background: mix(@cockpit_shell, @cockpit_text, 0.09); }
+.rail button:disabled { opacity: 0.55; }
+
+.auth-panel dropdown.account > button {
+  min-height: 30px;
+  background: transparent;
+  color: @cockpit_muted;
+  font-weight: 400;
+}
+.auth-panel dropdown.account > button:hover { background: @cockpit_item; }
+.auth-feedback { min-height: 20px; }
+.auth-status { font-size: 13px; }
+.auth-status.warning { color: @tertiary; }
+.auth-panel button.destructive { color: @error; }
+.preview { color: @tertiary; font-size: 12px; }
+/* Quick settings' position: directly below the rail at the right edge. */
+.power-confirmation { border-top: none; border-right: none; }
+.power-confirmation .auth-body { padding: 16px; }
+
+button { transition: background-color 160ms ease-out; }
+button:focus-visible { outline: 2px solid @primary; outline-offset: -2px; }
+.auth-panel button.submit:focus-visible { outline-color: @on_primary; outline-offset: -4px; }
+popover > contents { background: @cockpit_shell; color: @cockpit_text; border: 1px solid @cockpit_border; padding: 4px; }
+popover listview, popover scrolledwindow { background: transparent; color: @cockpit_text; }
 popover row { padding: 8px; min-height: 28px; }
-popover row:selected { background: mix(@greeter_surface, @greeter_primary, 0.2); border-left: 2px solid @greeter_primary; }
-popover row:hover { background: @greeter_hover; }
-spinner { color: @greeter_primary; min-width: 16px; min-height: 16px; }
+popover row:selected { color: @cockpit_text; background: mix(@cockpit_shell, @primary, 0.2); border-left: 2px solid @primary; }
+popover row:hover { background: @cockpit_item_hover; }
+tooltip { background: @cockpit_shell; color: @cockpit_text; border: 1px solid @cockpit_border; }
+spinner { color: @primary; min-width: 16px; min-height: 16px; }

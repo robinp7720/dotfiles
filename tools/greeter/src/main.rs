@@ -2,6 +2,7 @@ mod auth;
 mod config;
 mod motion;
 mod session;
+mod shell;
 mod transition;
 mod ui;
 

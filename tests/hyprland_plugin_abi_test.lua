@@ -29,6 +29,10 @@ local function run(files, version, login)
     print = function() end
     hl = {
         plugin = {load = function(path) table.insert(loaded, path) end},
+        config = function(values)
+            assert(login and values.misc.disable_hyprland_logo == false and values.misc.force_default_wallpaper == 0)
+            login.background = true
+        end,
         get_loaded_plugins = function() return {} end,
         on = function(name, callback) events[name] = callback end,
         env = function(key, value)
@@ -46,6 +50,7 @@ local function run(files, version, login)
     }
     assert(load(source, "plugins.lua"))()
     if login then
+        assert((login.background or false) == (#loaded == 1), "draw the background only with its image")
         events["hyprland.start"]()
         events["layer.opened"]({namespace = "vigil"})
         assert(login.reloads == 0, "wait for the curtain")
@@ -80,7 +85,10 @@ files[background] = "binary"
 files[background .. ".abi"] = "old\n"
 assert(run(files, current, {wallpaper = wallpaper, reloads = 0}) == "", "skip stale login plugin")
 files[background .. ".abi"] = current .. "\n"
-assert(run(files, current, {reloads = 0}) == "", "only the shared boot uses wall0")
+assert(run(files, current, {reloads = 0}) == "", "no wallpaper without published assets")
+files["/var/cache/shell-greeter/current/theme.css"] = "colors"
+assert(run(files, current, {reloads = 0}) == background, "continue the greeter's published wallpaper")
+files["/var/cache/shell-greeter/current/theme.css"] = nil
 assert(run(files, current, {wallpaper = wallpaper, reloads = 0}) == background)
 assert(run(files, current, {wallpaper = wallpaper, timeout = true, reloads = 0}) == background)
 assert(run(files, current) == local_dir .. "hymission.so\n" .. local_dir .. "hypr-swipe-events.so",

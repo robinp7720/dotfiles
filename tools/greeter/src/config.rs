@@ -10,7 +10,9 @@ use std::{
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub preferred_output: String,
-    pub panel_edge: String,
+    /// Accepted so an older installed config still starts; the panel is centered.
+    #[serde(rename = "panel_edge")]
+    pub _panel_edge: Option<String>,
     pub wallpaper: PathBuf,
     pub theme: PathBuf,
     pub state: PathBuf,
@@ -21,7 +23,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             preferred_output: "DP-3".into(),
-            panel_edge: "left".into(),
+            _panel_edge: None,
             wallpaper: "/var/cache/shell-greeter/current/wallpaper".into(),
             theme: "/var/cache/shell-greeter/current/theme.css".into(),
             state: "/var/lib/shell-greeter/state.json".into(),
@@ -38,10 +40,6 @@ impl Config {
         let mut config: Self = toml::from_str(
             &fs::read_to_string(path).with_context(|| format!("Cannot read {}", path.display()))?,
         )?;
-        ensure!(
-            ["left", "right"].contains(&config.panel_edge.as_str()),
-            "panel_edge must be left or right"
-        );
         ensure!(
             !config.session_dirs.is_empty(),
             "session_dirs cannot be empty"
@@ -121,8 +119,10 @@ mod tests {
     #[test]
     fn invalid_config_fails_before_display_or_socket_access() {
         let tmp = tempfile::NamedTempFile::new().unwrap();
-        fs::write(tmp.path(), "panel_edge = 'middle'").unwrap();
+        fs::write(tmp.path(), "unknown = true").unwrap();
         assert!(Config::load(tmp.path()).is_err());
+        fs::write(tmp.path(), "panel_edge = 'left'").unwrap();
+        assert!(Config::load(tmp.path()).is_ok());
         fs::write(tmp.path(), "wallpaper = 'relative'").unwrap();
         assert!(Config::load(tmp.path()).is_err());
         fs::write(tmp.path(), "").unwrap();

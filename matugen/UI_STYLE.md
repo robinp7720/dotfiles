@@ -108,28 +108,39 @@ below the controls. The panel scrolls when the available height is limited.
 
 ## Greeter
 
-The Rust/GTK4 shell greeter uses a 440 logical-pixel opaque panel attached to the
-left edge of DP-3, with a 24 px inset, square controls and flat semantic colors.
-The clock uses 0xProto; authentication and session controls use Cantarell. The
-panel scrolls on short outputs and moves to an available output on disconnect.
-All outputs display the wallpaper used for Matugen's palette. Generation publishes
-a validated image/color pair atomically under `/var/cache/shell-greeter`; the
-pre-login process never needs access to the user's home. Missing assets use the
-bundled neutral surface and palette. Controls use 160 ms color changes and pending
-indicators. The greeter deliberately adds a small playful exception to the core
-shell's restrained motion: clock, form, and footer enter upward by 12 px over
-280 ms with 45 ms staggering; any key or pointer press settles that entrance.
-Buttons press downward 1 px and spring back over 180 ms. New authentication
-prompts reveal over 160 ms with 6 px travel; rejected answers nudge only the
-response area by at most 4 px for 240 ms. These effects preserve focus and input,
-run only on events, and never delay authentication. An acknowledged launch shows
-a checkmark and lifts the form 6 px alongside the existing fade. GTK reduced
-motion or `SHELL_SESSION_REDUCED_MOTION=1` settles all movements immediately,
-disables CSS transitions and the pending spinner's rotation, and leaves status
-text visible. The wallpaper stays static.
+The Rust/GTK4 shell greeter is the desktop shell before login. Every output has
+its session wallpaper and the 44 px rail. The clock sits where Vigil puts its
+own. On the sign-in output (DP-3, or the first available one) the rail also
+holds what belongs to the machine: the session picker at the left, the date in
+the center, and suspend, restart and shut down beside the clock. Confirming a
+restart or shutdown opens a panel below the rail at the right edge, in quick
+settings' position. Cancel has the initial focus.
 
-After accepted login, all outputs fade to black in 240 ms; Hyprland
-reveals the ready wallpaper and bar over 320 ms, with a four-second readiness
-timeout. Both compositors keep an uncovered black background across the handoff.
-The curtain takes no input or keyboard focus. GTK reduced motion (or
-`SHELL_SESSION_REDUCED_MOTION=1`) skips the curtain and its readiness wait.
+Sign-in uses the Vigil Auth panel: 384 px, opaque, centered between the rail and
+a matching lower inset. The greeter compiles in `bar/auth.css`, so panel changes
+apply to both after a rebuild. The wallpaper is not dimmed, because there is no
+desktop behind the panel. `tools/greeter/src/style.css` repeats the rail metrics
+from the end of `bar/style.css`; change them together.
+
+Colors are Vigil's own generated `colors.css`, not a separate template.
+Publication copies that file, each output's wallpaper and the monitor layout
+atomically under `/var/cache/shell-greeter`. The pre-login process never needs
+access to the user's home. Missing assets use the bundled neutral palette.
+
+The greeter adds a small playful exception to the core shell's restrained
+motion: the panel enters upward by 12 px over 280 ms; any key or pointer press
+settles it. The rail does not move. Buttons press downward 1 px and spring back
+over 180 ms. New authentication prompts reveal over 160 ms with 6 px travel;
+rejected answers nudge only the response area by at most 4 px for 240 ms. These
+effects preserve focus and input, run only on events, and never delay
+authentication. An acknowledged launch shows a checkmark and lifts the panel 6 px
+alongside the fade. GTK reduced motion or `SHELL_SESSION_REDUCED_MOTION=1` settles
+all movements immediately, disables CSS transitions and the pending spinner's
+rotation, and leaves status text visible. The wallpaper stays static.
+
+After accepted login, the panel and rail contents fade out over 240 ms. The
+wallpaper and the empty rail stay. Hyprland starts on the same wallpaper, covers
+its startup with the same wallpaper and rail, and reveals the ready bar over
+320 ms, with a four-second readiness timeout. Without published images both
+sides use black. The curtain takes no input or keyboard focus. GTK reduced motion
+(or `SHELL_SESSION_REDUCED_MOTION=1`) skips the curtain and its readiness wait.

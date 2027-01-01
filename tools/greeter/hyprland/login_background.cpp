@@ -6,13 +6,49 @@
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 
+#include <hyprgraphics/image/Image.hpp>
+
+#include <drm_fourcc.h>
+
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
 namespace {
 CHyprSignalListener stage;
+
+uint32_t drmFormat(Hyprgraphics::ePixelFormat format) {
+    switch (format) {
+        case Hyprgraphics::PIXEL_FORMAT_ARGB8888: return DRM_FORMAT_ARGB8888;
+        case Hyprgraphics::PIXEL_FORMAT_XRGB8888: return DRM_FORMAT_XRGB8888;
+        case Hyprgraphics::PIXEL_FORMAT_ABGR8888: return DRM_FORMAT_ABGR8888;
+        case Hyprgraphics::PIXEL_FORMAT_XBGR8888: return DRM_FORMAT_XBGR8888;
+    }
+    return DRM_FORMAT_ARGB8888;
+}
+
+// The greeter shows the image published for each output, or the default one.
+auto publishedWallpaper(const std::string& output) {
+    const std::filesystem::path assets = "/var/cache/shell-greeter/current";
+    decltype(g_pHyprRenderer->loadAsset("")) texture;
+    for (const auto& path : {assets / "outputs" / output, assets / "wallpaper"}) {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error))
+            continue;
+        Hyprgraphics::CImage image(path.string());
+        if (!image.success())
+            continue;
+        const auto pixels = image.buffer();
+        texture = g_pHyprRenderer->createTexture(drmFormat(pixels->format()), pixels->data().data(), pixels->stride(), pixels->size());
+        if (texture && texture->ok())
+            break;
+    }
+    return texture;
+}
 
 void seedBackground(const Event::SRenderStageEvent& event) {
     const auto& monitor = event.monitor;
@@ -25,10 +61,10 @@ void seedBackground(const Event::SRenderStageEvent& event) {
     if (event.stage != RENDER_BEGIN || monitor->m_background)
         return;
 
-    // greetd binds the public boot wallpaper as wall0.png in this session.
+    // At boot, greetd binds the public boot wallpaper as wall0.png instead.
     // Upload with the render context current. The monitor keeps the texture
     // when the desktop config reload removes this listener.
-    auto texture = g_pHyprRenderer->loadAsset("wall0.png");
+    auto texture = std::getenv("SHELL_TRANSITION_WALLPAPER") ? g_pHyprRenderer->loadAsset("wall0.png") : publishedWallpaper(monitor->m_name);
     if (texture && texture->ok()) {
         monitor->m_background = std::move(texture);
         monitor->m_backgroundOpacity->setValueAndWarp(1.F);
