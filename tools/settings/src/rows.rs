@@ -7,7 +7,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::setting::{Kind, Setting, State, get, toggle_item};
+use crate::setting::{Kind, Setting, State, get, listed, move_item, toggle_item};
 
 /// A widget and the function that puts a loaded value into it.
 type Control = (gtk::Widget, Box<dyn Fn(&Value)>);
@@ -119,7 +119,7 @@ impl Row {
                 choices
             }),
             Kind::Monitor => choice_row(setting, &reset, send, monitors),
-            Kind::Items(items) => items_row(setting, &reset, send, items),
+            Kind::Items { items, movable } => items_row(setting, &reset, send, items, movable),
         };
         Self {
             widget,
@@ -217,34 +217,144 @@ fn choice_row(
     )
 }
 
+/// The switches of an item list, and the order they are shown in.
+struct Items {
+    row: adw::ExpanderRow,
+    items: &'static [(&'static str, &'static str)],
+    movable: &'static [&'static str],
+    current: RefCell<Vec<String>>,
+    shown: RefCell<Vec<String>>,
+    lines: RefCell<Vec<Line>>,
+    send: Rc<dyn Fn(Value)>,
+}
+
+struct Line {
+    name: &'static str,
+    switch: adw::SwitchRow,
+    /// Move earlier, move later.
+    buttons: Option<[gtk::Button; 2]>,
+}
+
+impl Items {
+    fn order(&self) -> Vec<&'static str> {
+        self.items.iter().map(|(name, _)| *name).collect()
+    }
+
+    fn change(&self, next: Vec<String>) {
+        // Equal while showing a loaded value, which `send` ignores anyway.
+        if next != *self.current.borrow() {
+            self.current.replace(next.clone());
+            self.arrange();
+            (self.send)(next.into());
+        }
+    }
+
+    /// Put the rows in order and disable moves past either end.
+    fn arrange(&self) {
+        let current = self.current.borrow();
+        let order = listed(&current, &self.order(), self.movable);
+        let lines = self.lines.borrow();
+        if *self.shown.borrow() != order {
+            for line in lines.iter().filter(|line| line.switch.parent().is_some()) {
+                self.row.remove(&line.switch);
+            }
+            for name in &order {
+                if let Some(line) = lines.iter().find(|line| line.name == name) {
+                    self.row.add_row(&line.switch);
+                }
+            }
+            self.shown.replace(order);
+        }
+        for line in lines.iter() {
+            for (button, earlier) in line.buttons.iter().flatten().zip([true, false]) {
+                let next = move_item(&current, self.movable, line.name, earlier);
+                button.set_sensitive(next != *current);
+            }
+        }
+        self.row.set_subtitle(&format!("{} shown", current.len()));
+    }
+
+    fn shift(&self, name: &str, earlier: bool) {
+        let next = move_item(&self.current.borrow(), self.movable, name, earlier);
+        self.change(next);
+        // Moving the row dropped the focus. At the end, use the other button.
+        let lines = self.lines.borrow();
+        if let Some([up, down]) = lines
+            .iter()
+            .find(|line| line.name == name)
+            .and_then(|line| line.buttons.as_ref())
+        {
+            let (pressed, other) = if earlier { (up, down) } else { (down, up) };
+            if !pressed.grab_focus() {
+                other.grab_focus();
+            }
+        }
+    }
+}
+
 fn items_row(
     setting: &'static Setting,
     reset: &gtk::Button,
     send: Rc<dyn Fn(Value)>,
     items: &'static [(&'static str, &'static str)],
+    movable: &'static [&'static str],
 ) -> Control {
     let row = adw::ExpanderRow::builder().title(setting.title).build();
     row.add_suffix(reset);
-    let current = Rc::new(RefCell::new(Vec::<String>::new()));
-    let switches: Vec<_> = items
-        .iter()
-        .map(|(name, label)| {
-            let switch = adw::SwitchRow::builder().title(*label).build();
-            let (current, send) = (current.clone(), send.clone());
-            switch.connect_active_notify(move |switch| {
-                let order: Vec<&str> = items.iter().map(|(name, _)| *name).collect();
-                let next = toggle_item(&current.borrow(), &order, name, switch.is_active());
-                // Equal while showing a loaded value, which `send` ignores anyway.
-                if next != *current.borrow() {
-                    current.replace(next.clone());
-                    send(next.into());
-                }
-            });
-            row.add_row(&switch);
-            (*name, switch)
-        })
-        .collect();
-    let show = row.clone();
+    let list = Rc::new(Items {
+        row: row.clone(),
+        items,
+        movable,
+        current: RefCell::default(),
+        shown: RefCell::default(),
+        lines: RefCell::default(),
+        send,
+    });
+    for (name, label) in items {
+        let switch = adw::SwitchRow::builder().title(*label).build();
+        let weak = Rc::downgrade(&list);
+        switch.connect_active_notify(move |switch| {
+            if let Some(list) = weak.upgrade() {
+                let next = toggle_item(
+                    &list.current.borrow(),
+                    &list.order(),
+                    name,
+                    switch.is_active(),
+                );
+                list.change(next);
+            }
+        });
+        let buttons = movable.contains(name).then(|| {
+            [
+                ("go-up-symbolic", "earlier", true),
+                ("go-down-symbolic", "later", false),
+            ]
+            .map(|(icon, direction, earlier)| {
+                let button = gtk::Button::builder()
+                    .icon_name(icon)
+                    .tooltip_text(format!("Move {direction}"))
+                    .valign(gtk::Align::Center)
+                    .css_classes(["flat"])
+                    .build();
+                button.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Move {label} {direction}"
+                ))]);
+                let weak = Rc::downgrade(&list);
+                button.connect_clicked(move |_| {
+                    if let Some(list) = weak.upgrade() {
+                        list.shift(name, earlier);
+                    }
+                });
+                switch.add_suffix(&button);
+                button
+            })
+        });
+        list.lines.borrow_mut().push(Line {
+            name,
+            switch,
+            buttons,
+        });
+    }
     (
         row.upcast(),
         Box::new(move |value| {
@@ -254,11 +364,12 @@ fn items_row(
                 .flatten()
                 .filter_map(|name| name.as_str().map(str::to_string))
                 .collect();
-            current.replace(names.clone());
-            for (name, switch) in &switches {
-                switch.set_active(names.iter().any(|item| item == name));
+            list.current.replace(names.clone());
+            for line in list.lines.borrow().iter() {
+                line.switch
+                    .set_active(names.iter().any(|item| item == line.name));
             }
-            show.set_subtitle(&format!("{} shown", names.len()));
+            list.arrange();
         }),
     )
 }

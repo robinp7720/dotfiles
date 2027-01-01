@@ -2,7 +2,7 @@
 //! `hyprland.lua` loads last. Each setting occupies one generated line.
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
-use std::{path::PathBuf, process::Command};
+use std::{path::PathBuf, process::Command, sync::Mutex};
 
 use crate::{
     file::{read, write},
@@ -50,7 +50,11 @@ pub fn load() -> Result<State> {
     })
 }
 
+/// Two pages change this file, each from its own worker.
+static WRITING: Mutex<()> = Mutex::new(());
+
 pub fn save(patch: Map<String, Value>) -> Result<State> {
+    let _writing = WRITING.lock().unwrap_or_else(|error| error.into_inner());
     let path = file();
     let before = read(&path)?;
     write(&path, &update(&before, &Value::Object(patch)))?;
@@ -60,6 +64,20 @@ pub fn save(patch: Map<String, Value>) -> Result<State> {
         return Err(error.context("Hyprland rejected the change"));
     }
     load()
+}
+
+/// Turn window animations off, or back to the profile's default.
+pub fn reduce_motion(reduce: bool) -> Result<()> {
+    let value = if reduce { json!(false) } else { Value::Null };
+    let mut patch = Map::new();
+    insert(&mut patch, "animations.enabled", value);
+    if available() {
+        return save(patch).map(drop);
+    }
+    // In a Niri session, prepare the next Hyprland one.
+    let _writing = WRITING.lock().unwrap_or_else(|error| error.into_inner());
+    let path = file();
+    write(&path, &update(&read(&path)?, &Value::Object(patch)))
 }
 
 /// Leave monitors alone: a mode script or a cast may own their current layout.

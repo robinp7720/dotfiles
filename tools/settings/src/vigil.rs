@@ -3,18 +3,37 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 use std::process::Command;
 
-use crate::setting::State;
+use crate::{file::script, setting::State};
 
 pub fn load() -> Result<State> {
     config(&["show"])
 }
 
 pub fn save(patch: Map<String, Value>) -> Result<State> {
-    config(&["set", &Value::Object(patch).to_string()])
+    let moved = patch.contains_key("primary_output");
+    let state = config(&["set", &Value::Object(patch).to_string()])?;
+    if moved {
+        publish_main_monitor();
+    }
+    Ok(state)
 }
 
 pub fn reset() -> Result<State> {
-    config(&["reset"])
+    let state = config(&["reset"])?;
+    publish_main_monitor();
+    Ok(state)
+}
+
+/// The login screen can't read this home directory. It uses a published copy of
+/// the main monitor, which the wallpaper watcher also refreshes at every login.
+fn publish_main_monitor() {
+    match script("awww_wallpaper_watcher.sh")
+        .arg("--greeter-only")
+        .spawn()
+    {
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(error) => eprintln!("Could not update the login screen: {error}"),
+    }
 }
 
 pub fn restart() -> Result<State> {

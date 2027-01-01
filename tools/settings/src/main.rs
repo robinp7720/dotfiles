@@ -1,6 +1,8 @@
 mod file;
 mod hyprland;
 mod idle;
+mod motion;
+mod night;
 mod pages;
 mod rows;
 mod setting;

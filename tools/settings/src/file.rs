@@ -3,7 +3,13 @@ use anyhow::{Context, Result};
 use std::{
     io::{ErrorKind, Write},
     path::Path,
+    process::Command,
 };
+
+/// A helper shared with the rest of the desktop.
+pub fn script(name: &str) -> Command {
+    Command::new(gtk::glib::home_dir().join(".dotfiles/scripts").join(name))
+}
 
 /// A missing file reads as empty.
 pub fn read(path: &Path) -> Result<String> {

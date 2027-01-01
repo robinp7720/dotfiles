@@ -38,6 +38,7 @@ nvim/.stfolder/
 bar/config.local.toml
 hypr/settings.lua
 hypr/hypridle.local.conf
+hypr/night_light.local
 
 # Generated Hyprland Lua palette
 hypr/colors.lua

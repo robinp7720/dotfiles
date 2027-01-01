@@ -3,7 +3,7 @@ use anyhow::Result;
 use serde_json::{Map, Value};
 
 use crate::{
-    hyprland, idle,
+    hyprland, idle, motion, night,
     setting::{Kind, Setting, State},
     vigil,
 };
@@ -13,14 +13,26 @@ pub enum Owner {
     Vigil,
     Hyprland,
     Idle,
+    Night,
+    Motion,
 }
 
 impl Owner {
+    pub const ALL: [Self; 5] = [
+        Self::Vigil,
+        Self::Hyprland,
+        Self::Idle,
+        Self::Night,
+        Self::Motion,
+    ];
+
     pub fn load(self) -> Result<State> {
         match self {
             Self::Vigil => vigil::load(),
             Self::Hyprland => hyprland::load(),
             Self::Idle => idle::load(),
+            Self::Night => night::load(),
+            Self::Motion => motion::load(),
         }
     }
 
@@ -29,11 +41,13 @@ impl Owner {
             Self::Vigil => vigil::save(patch),
             Self::Hyprland => hyprland::save(patch),
             Self::Idle => idle::save(patch),
+            Self::Night => night::save(patch),
+            Self::Motion => motion::save(patch),
         }
     }
 
     pub fn available(self) -> bool {
-        self != Self::Hyprland || hyprland::available()
+        !matches!(self, Self::Hyprland | Self::Night) || hyprland::available()
     }
 }
 
@@ -86,41 +100,57 @@ pub const PAGES: &[Page] = &[
                     setting(
                         "primary_output",
                         "Main monitor",
-                        "Shows the full bar. Another monitor takes over while it is unplugged.",
+                        "Shows the full bar and the login form. Another one takes over while it is unplugged.",
                         Kind::Monitor,
                     ),
                     setting(
                         "modules.full",
                         "Main monitor items",
                         "",
-                        Kind::Items(&[
-                            ("workspaces", "Workspaces"),
-                            ("focused_app", "Focused app"),
-                            ("focused_title", "Window title"),
-                            ("context", "Current activity"),
-                            ("critical_warning", "Critical warnings"),
-                            ("keyboard_layout", "Keyboard layout"),
-                            ("resources", "CPU and memory"),
-                            ("ai_usage", "AI usage"),
-                            ("network", "Network"),
-                            ("bluetooth", "Bluetooth"),
-                            ("bluetooth_audio", "Bluetooth audio"),
-                            ("power", "Power"),
-                            ("notifications", "Notifications"),
-                            ("clock", "Clock"),
-                        ]),
+                        Kind::Items {
+                            items: &[
+                                ("workspaces", "Workspaces"),
+                                ("focused_app", "Focused app"),
+                                ("focused_title", "Window title"),
+                                ("context", "Current activity"),
+                                ("critical_warning", "Critical warnings"),
+                                ("keyboard_layout", "Keyboard layout"),
+                                ("resources", "CPU and memory"),
+                                ("ai_usage", "AI usage"),
+                                ("network", "Network"),
+                                ("bluetooth", "Bluetooth"),
+                                ("bluetooth_audio", "Bluetooth audio"),
+                                ("power", "Power"),
+                                ("notifications", "Notifications"),
+                                ("clock", "Clock"),
+                            ],
+                            movable: &[
+                                "keyboard_layout",
+                                "resources",
+                                "ai_usage",
+                                "network",
+                                "bluetooth",
+                                "bluetooth_audio",
+                                "power",
+                                "notifications",
+                                "clock",
+                            ],
+                        },
                     ),
                     setting(
                         "modules.reduced",
                         "Other monitor items",
                         "",
-                        Kind::Items(&[
-                            ("workspaces", "Workspaces"),
-                            ("focused_app", "Focused app"),
-                            ("focused_title", "Window title"),
-                            ("critical_warning", "Critical warnings"),
-                            ("clock", "Clock"),
-                        ]),
+                        Kind::Items {
+                            items: &[
+                                ("workspaces", "Workspaces"),
+                                ("focused_app", "Focused app"),
+                                ("focused_title", "Window title"),
+                                ("critical_warning", "Critical warnings"),
+                                ("clock", "Clock"),
+                            ],
+                            movable: &[],
+                        },
                     ),
                 ],
             },
@@ -277,6 +307,29 @@ pub const PAGES: &[Page] = &[
         }],
     },
     Page {
+        title: "Night light",
+        icon: "night-light-symbolic",
+        groups: &[Group {
+            owner: Owner::Night,
+            title: "Warmer colors",
+            description: "",
+            settings: &[
+                setting(
+                    "enabled",
+                    "Night light",
+                    "Also in Quick Settings. Off again after you log out.",
+                    Kind::Switch,
+                ),
+                setting(
+                    "kelvin",
+                    "Color temperature",
+                    "Kelvin. Lower is warmer.",
+                    number(2000.0, 5900.0, 100.0),
+                ),
+            ],
+        }],
+    },
+    Page {
         title: "Windows",
         icon: "focus-windows-symbolic",
         groups: &[
@@ -322,6 +375,17 @@ pub const PAGES: &[Page] = &[
         title: "Motion",
         icon: "media-playback-start-symbolic",
         groups: &[
+            Group {
+                owner: Owner::Motion,
+                title: "Everywhere",
+                description: "",
+                settings: &[setting(
+                    "reduce",
+                    "Reduce motion",
+                    "Turns off animation in apps, windows, the bar and TV mode",
+                    Kind::Switch,
+                )],
+            },
             Group {
                 owner: Owner::Hyprland,
                 title: "Windows",
@@ -437,5 +501,7 @@ mod tests {
         hyprland.sort();
         assert_eq!(paths(Owner::Hyprland), hyprland);
         assert_eq!(paths(Owner::Idle), crate::idle::NAMES);
+        assert_eq!(paths(Owner::Night), crate::night::NAMES);
+        assert_eq!(paths(Owner::Motion), [crate::motion::NAME]);
     }
 }

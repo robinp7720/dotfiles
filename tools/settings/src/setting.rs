@@ -14,8 +14,12 @@ pub enum Kind {
     Delay(&'static [u32]),
     /// A connected monitor, or the saved one if it is unplugged.
     Monitor,
-    /// An ordered list shown as switches. New items keep this order.
-    Items(&'static [(&'static str, &'static str)]),
+    /// An ordered list shown as switches. New items keep this order. Those named
+    /// in `movable` can be rearranged; the program places the rest itself.
+    Items {
+        items: &'static [(&'static str, &'static str)],
+        movable: &'static [&'static str],
+    },
 }
 
 pub struct Setting {
@@ -79,6 +83,45 @@ pub fn toggle_item(current: &[String], order: &[&str], item: &str, active: bool)
     items
 }
 
+/// Swap an item with the nearest movable one before or after it.
+pub fn move_item(current: &[String], movable: &[&str], item: &str, earlier: bool) -> Vec<String> {
+    let mut items = current.to_vec();
+    let places: Vec<usize> = (0..items.len())
+        .filter(|index| movable.contains(&items[*index].as_str()))
+        .collect();
+    if let Some(place) = places.iter().position(|index| items[*index] == item) {
+        let other = if earlier {
+            place.checked_sub(1)
+        } else {
+            Some(place + 1)
+        };
+        if let Some(other) = other.and_then(|other| places.get(other)) {
+            items.swap(places[place], *other);
+        }
+    }
+    items
+}
+
+/// Every item in the order to list it: fixed ones first, then the movable ones
+/// as they appear, with hidden ones where switching them on would put them.
+pub fn listed(current: &[String], order: &[&str], movable: &[&str]) -> Vec<String> {
+    let all = order.iter().fold(current.to_vec(), |items, name| {
+        if items.iter().any(|item| item == name) {
+            items
+        } else {
+            toggle_item(&items, order, name, true)
+        }
+    });
+    let fixed = order.iter().filter(|name| !movable.contains(name));
+    fixed
+        .map(|name| name.to_string())
+        .chain(
+            all.into_iter()
+                .filter(|name| movable.contains(&name.as_str())),
+        )
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +141,25 @@ mod tests {
         );
         assert_eq!(get(&patch, "decoration.blur.enabled"), Some(&json!(true)));
         assert_eq!(get(&patch, "decoration.missing.enabled"), None);
+    }
+
+    #[test]
+    fn only_movable_items_trade_places() {
+        let items = |names: &str| names.split(' ').map(String::from).collect::<Vec<_>>();
+        let movable = ["a", "b", "c", "d"];
+        let current = items("a fixed b c");
+        let moved = |item, earlier| move_item(&current, &movable, item, earlier);
+        assert_eq!(moved("b", true), items("b fixed a c"));
+        assert_eq!(moved("b", false), items("a fixed c b"));
+        // The ends, and items that are hidden or fixed, stay.
+        for (item, earlier) in [("a", true), ("c", false), ("d", true), ("fixed", true)] {
+            assert_eq!(moved(item, earlier), current);
+        }
+        let order = ["fixed", "other", "a", "b", "c", "d"];
+        assert_eq!(
+            listed(&items("c x fixed a"), &order, &movable),
+            items("fixed other b c a d")
+        );
     }
 
     #[test]

@@ -4,7 +4,7 @@ use gtk::{gdk, gio, glib};
 use serde_json::{Map, Value};
 use std::{
     cell::{Cell, RefCell},
-    rc::Rc,
+    rc::{Rc, Weak},
     time::Duration,
 };
 
@@ -27,6 +27,8 @@ struct Controller {
     busy: Cell<bool>,
     /// A button press that arrived during another job.
     queued: RefCell<Option<Job>>,
+    /// Shows values that this one also changes.
+    follower: RefCell<Weak<Controller>>,
     banner: adw::Banner,
     toasts: adw::ToastOverlay,
 }
@@ -42,6 +44,7 @@ impl Controller {
             timer: RefCell::default(),
             busy: Cell::new(false),
             queued: RefCell::default(),
+            follower: RefCell::default(),
             banner,
             toasts,
         });
@@ -112,7 +115,12 @@ impl Controller {
                 .unwrap_or_else(|_| Err(anyhow!("the settings worker stopped")));
             controller.busy.set(false);
             match result {
-                Ok(state) => controller.show(&state),
+                Ok(state) => {
+                    controller.show(&state);
+                    if let Some(follower) = controller.follower.borrow().upgrade() {
+                        follower.load();
+                    }
+                }
                 Err(error) => {
                     controller.toast(&friendly(&format!("{error:#}")));
                     // Put the controls back to what is really saved.
@@ -205,11 +213,25 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     let toasts = adw::ToastOverlay::new();
     let banner = adw::Banner::new("");
     // Only Vigil can leave changes waiting for a restart.
-    let controllers = Rc::new([
-        Controller::new(Owner::Vigil, banner.clone(), toasts.clone()),
-        Controller::new(Owner::Hyprland, adw::Banner::new(""), toasts.clone()),
-        Controller::new(Owner::Idle, adw::Banner::new(""), toasts.clone()),
-    ]);
+    let controllers = Rc::new(Owner::ALL.map(|owner| {
+        let banner = match owner {
+            Owner::Vigil => banner.clone(),
+            _ => adw::Banner::new(""),
+        };
+        Controller::new(owner, banner, toasts.clone())
+    }));
+    let controller = |owner: Owner| {
+        controllers
+            .iter()
+            .find(|controller| controller.owner == owner)
+            .expect("every owner has a controller")
+    };
+    // Reducing motion also switches window animations.
+    if Owner::Hyprland.available() {
+        controller(Owner::Motion)
+            .follower
+            .replace(Rc::downgrade(controller(Owner::Hyprland)));
+    }
 
     let stack = gtk::Stack::new();
     let sidebar = gtk::ListBox::builder()
@@ -226,12 +248,8 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
                     "Available in a Hyprland session."
                 })
                 .build();
-            let controller = controllers
-                .iter()
-                .find(|controller| controller.owner == group.owner)
-                .expect("every owner has a controller");
             for setting in group.settings {
-                widget.add(&controller.add(setting));
+                widget.add(&controller(group.owner).add(setting));
             }
             content.add(&widget);
         }
@@ -443,6 +461,7 @@ mod tests {
             config.starts_with(std::env::temp_dir()),
             "use a private config"
         );
+        assert_eq!(std::env::var("GSETTINGS_BACKEND").unwrap(), "keyfile");
         let overrides = config.join("vigil/config.local.toml");
         let saved = || std::fs::read_to_string(&overrides).unwrap_or_default();
         adw::init().unwrap();
@@ -498,6 +517,56 @@ mod tests {
         assert_eq!(saved(), before);
         capture(&window, "Refused");
 
+        // Moving keeps the focus, skips hidden items and stops at the ends.
+        let button = |title: &str, label: &str| {
+            let row: adw::SwitchRow = find(items.upcast_ref(), title).unwrap();
+            button(row.upcast_ref(), label).unwrap()
+        };
+        let order = || {
+            let toml = saved();
+            let start = toml.find("full = [").unwrap();
+            let list = &toml[start..start + toml[start..].find(']').unwrap()];
+            list.split('"')
+                .skip(1)
+                .step_by(2)
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        let original = order();
+        let at = |order: &[String], name| order.iter().position(|item| item == name).unwrap();
+        open_page(&root, "Bar");
+        assert!(!button("Clock", "Move later").is_sensitive());
+        let up = button("Clock", "Move earlier");
+        up.emit_clicked();
+        assert!(up.has_focus(), "the pressed button keeps the focus");
+        wait(
+            || at(&order(), "clock") + 1 == at(&order(), "notifications"),
+            "a move",
+        );
+        capture(&window, "Bar moved");
+        button("Clock", "Move later").emit_clicked();
+        wait(|| order() == original, "the move back");
+
+        // Uses the private GSettings backend, so this session keeps its motion.
+        let motion = || {
+            let output = std::process::Command::new("gsettings")
+                .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+                .output()
+                .unwrap();
+            String::from_utf8(output.stdout).unwrap().trim().to_string()
+        };
+        let reduce: adw::SwitchRow = find(&root, "Reduce motion").unwrap();
+        wait(|| reduce.is_sensitive(), "the motion setting to load");
+        let hyprland = config.join("hypr/settings.lua");
+        for (active, animations) in [(true, "false"), (false, "true")] {
+            reduce.set_active(active);
+            wait(
+                || motion() == animations && hyprland.exists() == active,
+                "motion",
+            );
+        }
+        settle();
+
         suggestions.set_active(!suggestions.is_active());
         clock.set_active(false);
         wait(
@@ -518,6 +587,16 @@ mod tests {
             friendly("notifications.history_days must be greater than zero"),
             "Keep for must be greater than zero"
         );
+    }
+
+    fn button(root: &gtk::Widget, tooltip: &str) -> Option<gtk::Button> {
+        if let Some(button) = root.downcast_ref::<gtk::Button>()
+            && button.tooltip_text().as_deref() == Some(tooltip)
+        {
+            return Some(button.clone());
+        }
+        std::iter::successors(root.first_child(), |child| child.next_sibling())
+            .find_map(|child| button(&child, tooltip))
     }
 
     fn open_page(root: &gtk::Widget, title: &str) {
