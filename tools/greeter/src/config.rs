@@ -61,6 +61,13 @@ impl Config {
         {
             config.theme = generation.join(config.theme.file_name().unwrap());
             config.wallpaper = generation.join(config.wallpaper.file_name().unwrap());
+            // The desktop's main monitor, if it published one. An unknown name
+            // only means that the first connected monitor is used.
+            if let Ok(output) = fs::read_to_string(generation.join("main-output"))
+                && !output.trim().is_empty()
+            {
+                config.preferred_output = output.trim().into();
+            }
         }
         Ok(config)
     }
@@ -115,6 +122,25 @@ mod tests {
             fs::metadata(path).unwrap().permissions().mode() & 0o777,
             0o600
         );
+    }
+    #[test]
+    fn published_main_monitor_wins_over_the_installed_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        let assets = tmp.path().display();
+        fs::write(
+            &path,
+            format!(
+                "preferred_output = 'DP-3'\nwallpaper = '{assets}/wallpaper'\ntheme = '{assets}/theme.css'"
+            ),
+        )
+        .unwrap();
+        let output = || Config::load(&path).unwrap().preferred_output;
+        assert_eq!(output(), "DP-3");
+        for (published, expected) in [("DP-2", "DP-2"), ("", "DP-3")] {
+            fs::write(tmp.path().join("main-output"), published).unwrap();
+            assert_eq!(output(), expected);
+        }
     }
     #[test]
     fn invalid_config_fails_before_display_or_socket_access() {

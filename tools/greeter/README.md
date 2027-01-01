@@ -198,8 +198,9 @@ greeter launches and restores the standard library without changing the UI.
 
 The wallpaper watcher publishes what the desktop shows, using an atomic `current`
 symlink in `/var/cache/shell-greeter`: Vigil's `colors.css` as `theme.css`, the
-default image as `wallpaper`, other images by connector in `outputs/`, and the
-values from `monitors.lua` in `monitors`. It runs at session start, after a
+default image as `wallpaper`, other images by connector in `outputs/`, the
+values from `monitors.lua` in `monitors`, and Vigil's main monitor in
+`main-output`, which shows the login form instead of `preferred_output`. It runs at session start, after a
 wallpaper or theme change, and after a Hyprland reload. Unchanged assets are left
 alone. `--greeter-only` publishes without touching the desktop.
 

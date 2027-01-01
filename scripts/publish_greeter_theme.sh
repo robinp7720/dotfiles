@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import gi
 
 gi.require_version('GdkPixbuf', '2.0')
@@ -88,6 +89,16 @@ if monitors.is_file():
     valid = re.compile(rf'[\w.:-]+ [\w.@-]+ [\w-]+ (?:auto|-|{number}) (?:-|\d) (?:-|\d+) (?:-|\w+) (?:-|\d)')
     layout = ''.join(line + '\n' for line in lines if valid.fullmatch(line))
 
+# Vigil's main monitor also shows the login form. Its local overrides win.
+main_output = ''
+for name in ('config.toml', 'config.local.toml'):
+    try:
+        main_output = tomllib.loads((palette.parent / name).read_text()).get('primary_output', main_output)
+    except (OSError, ValueError):
+        continue
+if not isinstance(main_output, str) or not re.fullmatch(r'[\w:-][\w.:-]*', main_output):
+    main_output = ''
+
 # Images by published name. Outputs repeating an image link to its first copy.
 copies, links = {'wallpaper': image}, {}
 for pair in sys.argv[5:]:
@@ -100,7 +111,7 @@ for pair in sys.argv[5:]:
         links[name] = os.path.relpath(first, 'outputs')
     else:
         copies[name] = Path(path)
-texts = {'theme.css': css, 'monitors': layout}
+texts = {'theme.css': css, 'monitors': layout, 'main-output': main_output}
 
 
 def unchanged(current):

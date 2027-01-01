@@ -45,6 +45,22 @@ diff - "$work/assets/current/monitors" <<'LAYOUT'
 DP-2 3840x2160@60.0 -2160x0 1.25 1 - - -
 eDP-1 2880x1800@120.0 0x0 1.2 - 10 auto 1
 LAYOUT
+# The login form follows Vigil's main monitor, including this machine's choice.
+[[ ! -s "$work/assets/current/main-output" ]]
+printf 'primary_output = "DP-3"\n' > "$work/config.toml"
+publish
+[[ "$(cat "$work/assets/current/main-output")" == DP-3 ]]
+printf 'primary_output = "DP-2"\n' > "$work/config.local.toml"
+publish
+[[ "$(cat "$work/assets/current/main-output")" == DP-2 ]]
+for broken in 'primary_output = "../x"' 'primary_output = 3' 'primary_output ='; do
+  printf '%s\n' "$broken" > "$work/config.local.toml"
+  publish
+  [[ "$(cat "$work/assets/current/main-output")" =~ ^(DP-3)?$ ]]
+done
+rm "$work/config.local.toml"
+publish
+first="$(readlink "$work/assets/current")"
 publish
 [[ "$(readlink "$work/assets/current")" == "$first" ]] || { printf 'Unchanged assets were republished.\n' >&2; exit 1; }
 cmp "$work/wallpaper.png" "$work/assets/current/wallpaper"
