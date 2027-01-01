@@ -1,4 +1,6 @@
+mod file;
 mod hyprland;
+mod idle;
 mod pages;
 mod rows;
 mod setting;

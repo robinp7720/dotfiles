@@ -37,6 +37,7 @@ nvim/.stfolder/
 # Settings changed on this machine in Desktop Settings
 bar/config.local.toml
 hypr/settings.lua
+hypr/hypridle.local.conf
 
 # Generated Hyprland Lua palette
 hypr/colors.lua

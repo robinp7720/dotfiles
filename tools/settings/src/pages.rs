@@ -1,10 +1,40 @@
 //! Everything the app can change, grouped by what it affects.
-use crate::setting::{Kind, Setting};
+use anyhow::Result;
+use serde_json::{Map, Value};
+
+use crate::{
+    hyprland, idle,
+    setting::{Kind, Setting, State},
+    vigil,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Owner {
     Vigil,
     Hyprland,
+    Idle,
+}
+
+impl Owner {
+    pub fn load(self) -> Result<State> {
+        match self {
+            Self::Vigil => vigil::load(),
+            Self::Hyprland => hyprland::load(),
+            Self::Idle => idle::load(),
+        }
+    }
+
+    pub fn save(self, patch: Map<String, Value>) -> Result<State> {
+        match self {
+            Self::Vigil => vigil::save(patch),
+            Self::Hyprland => hyprland::save(patch),
+            Self::Idle => idle::save(patch),
+        }
+    }
+
+    pub fn available(self) -> bool {
+        self != Self::Hyprland || hyprland::available()
+    }
 }
 
 pub struct Group {
@@ -222,6 +252,31 @@ pub const PAGES: &[Page] = &[
         ],
     },
     Page {
+        title: "Idle and lock",
+        icon: "system-lock-screen-symbolic",
+        groups: &[Group {
+            owner: Owner::Idle,
+            title: "When you step away",
+            description: "Time since your last input. Apps such as video players can hold these off.",
+            settings: &[
+                setting(
+                    "dim_seconds",
+                    "Dim the screen",
+                    "Also turns off the keyboard light",
+                    DELAYS,
+                ),
+                setting(
+                    "lock_seconds",
+                    "Lock",
+                    "A countdown appears 30 seconds before",
+                    DELAYS,
+                ),
+                setting("screen_off_seconds", "Turn off the screen", "", DELAYS),
+                setting("suspend_seconds", "Suspend", "Always locks first", DELAYS),
+            ],
+        }],
+    },
+    Page {
         title: "Windows",
         icon: "focus-windows-symbolic",
         groups: &[
@@ -333,6 +388,8 @@ pub const PAGES: &[Page] = &[
     },
 ];
 
+const DELAYS: Kind = Kind::Delay(&[60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 7200]);
+
 /// Settings that already have their own editor.
 pub struct Tool {
     pub title: &'static str,
@@ -362,18 +419,23 @@ pub const TOOLS: &[Tool] = &[
 mod tests {
     use super::*;
 
-    #[test]
-    fn hyprland_rows_match_the_paths_the_backend_can_store() {
-        let mut shown: Vec<_> = PAGES
+    fn paths(owner: Owner) -> Vec<&'static str> {
+        let mut paths: Vec<_> = PAGES
             .iter()
             .flat_map(|page| page.groups)
-            .filter(|group| group.owner == Owner::Hyprland)
+            .filter(|group| group.owner == owner)
             .flat_map(|group| group.settings)
             .map(|setting| setting.path)
             .collect();
-        let mut stored = crate::hyprland::PATHS.to_vec();
-        shown.sort();
-        stored.sort();
-        assert_eq!(shown, stored);
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn rows_match_the_paths_each_backend_can_store() {
+        let mut hyprland = crate::hyprland::PATHS.to_vec();
+        hyprland.sort();
+        assert_eq!(paths(Owner::Hyprland), hyprland);
+        assert_eq!(paths(Owner::Idle), crate::idle::NAMES);
     }
 }

@@ -8,7 +8,7 @@ Personal configuration for a Wayland desktop built around Hyprland and Niri. The
 - **Vigil** is the always-visible desktop cockpit and notification server. It provides workspaces, urgent context, quick settings, timers, media, notifications, volume/brightness and idle-lock displays, and monitor-aware control-center placement.
 - **Luma** is the command palette for applications, files, windows, passwords, system controls, and Vigil handoffs.
 - **[Kite Mail](tools/kite/README.md)** uses GTK 4 and GNOME Online Accounts to read and send email. Run `kite-mail --demo` for a sample inbox.
-- **[Desktop Settings](tools/settings/README.md)** changes the bar, notifications, window spacing and motion for one machine without editing tracked files.
+- **[Desktop Settings](tools/settings/README.md)** changes the bar, notifications, idle and lock timing, window spacing and motion for one machine without editing tracked files.
 - **Dynamic Matugen themes** cover Vigil, Luma, Hyprland, Hyprlock, Niri, Kitty, TV mode, and the native shell greeter.
 - **Focused-output locking** renders a privacy-bounded Hyprlock dashboard with calendar, timer, media, network, power, and notification-count context.
 - **Controller-first TV mode** temporarily moves the session to the TV and restores the previous monitor and service state afterwards.

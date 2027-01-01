@@ -110,6 +110,14 @@ impl Row {
                     .collect();
                 move || choices.clone()
             }),
+            Kind::Delay(delays) => choice_row(setting, &reset, send, || {
+                let mut choices: Vec<_> = delays
+                    .iter()
+                    .map(|seconds| (seconds.to_string(), duration(*seconds)))
+                    .collect();
+                choices.push((String::new(), "Never".to_string()));
+                choices
+            }),
             Kind::Monitor => choice_row(setting, &reset, send, monitors),
             Kind::Items(items) => items_row(setting, &reset, send, items),
         };
@@ -121,6 +129,19 @@ impl Row {
             updating,
         }
     }
+}
+
+fn duration(seconds: u32) -> String {
+    let parts: Vec<String> = [
+        (seconds / 3600, "h"),
+        (seconds / 60 % 60, "min"),
+        (seconds % 60, "s"),
+    ]
+    .into_iter()
+    .filter(|(amount, _)| *amount > 0)
+    .map(|(amount, unit)| format!("{amount} {unit}"))
+    .collect();
+    parts.join(" ")
 }
 
 fn monitors() -> Vec<(String, String)> {
@@ -173,9 +194,19 @@ fn choice_row(
                 let label = match setting.kind {
                     Kind::Monitor if current.is_empty() => "Automatic".to_string(),
                     Kind::Monitor => format!("{current} (disconnected)"),
+                    Kind::Delay(_) => current.parse().map_or(current.to_string(), duration),
                     _ => current.to_string(),
                 };
-                choices.push((current.to_string(), label));
+                let choice = (current.to_string(), label);
+                // Keep an unlisted delay in order; anything else goes last.
+                let seconds = |value: &str| value.parse::<u32>().unwrap_or(u32::MAX);
+                let position = match setting.kind {
+                    Kind::Delay(_) => {
+                        choices.partition_point(|(value, _)| seconds(value) < seconds(current))
+                    }
+                    _ => choices.len(),
+                };
+                choices.insert(position, choice);
             }
             let selected = choices.iter().position(|(value, _)| value == current);
             let labels: Vec<&str> = choices.iter().map(|(_, label)| label.as_str()).collect();

@@ -2,13 +2,10 @@
 //! `hyprland.lua` loads last. Each setting occupies one generated line.
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
-use std::{
-    io::Write,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{path::PathBuf, process::Command};
 
 use crate::{
+    file::{read, write},
     setting::{State, get, insert},
     vigil::run,
 };
@@ -32,13 +29,6 @@ pub fn available() -> bool {
 
 fn file() -> PathBuf {
     gtk::glib::user_config_dir().join("hypr/settings.lua")
-}
-
-fn read(path: &Path) -> Result<String> {
-    match std::fs::read_to_string(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        other => other.with_context(|| format!("could not read {}", path.display())),
-    }
 }
 
 pub fn load() -> Result<State> {
@@ -145,22 +135,6 @@ fn update(text: &str, patch: &Value) -> String {
         return String::new();
     }
     format!("{HEADER}{}\n", lines.join("\n"))
-}
-
-fn write(path: &Path, text: &str) -> Result<()> {
-    if text.is_empty() {
-        return match std::fs::remove_file(path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
-            _ => Ok(()),
-        };
-    }
-    let directory = path.parent().context("invalid settings path")?;
-    // Hyprland watches this file, so it must never see a partial write.
-    let mut file = tempfile::NamedTempFile::new_in(directory)?;
-    file.write_all(text.as_bytes())?;
-    file.persist(path)
-        .with_context(|| format!("could not write {}", path.display()))?;
-    Ok(())
 }
 
 #[cfg(test)]

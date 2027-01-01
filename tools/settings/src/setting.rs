@@ -10,6 +10,8 @@ pub enum Kind {
         digits: u32,
     },
     Choice(&'static [(&'static str, &'static str)]),
+    /// Seconds to wait, as text. Empty means never.
+    Delay(&'static [u32]),
     /// A connected monitor, or the saved one if it is unplugged.
     Monitor,
     /// An ordered list shown as switches. New items keep this order.

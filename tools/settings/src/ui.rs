@@ -9,7 +9,6 @@ use std::{
 };
 
 use crate::{
-    hyprland,
     pages::{Owner, PAGES, TOOLS},
     rows::{Row, tool_row},
     setting::{State, insert},
@@ -94,17 +93,12 @@ impl Controller {
         }
         let patch = self.pending.take();
         let owner = self.owner;
-        self.run(Box::new(move || match owner {
-            Owner::Vigil => vigil::save(patch),
-            Owner::Hyprland => hyprland::save(patch),
-        }));
+        self.run(Box::new(move || owner.save(patch)));
     }
 
     fn load(self: &Rc<Self>) {
-        self.run(Box::new(match self.owner {
-            Owner::Vigil => vigil::load,
-            Owner::Hyprland => hyprland::load,
-        }));
+        let owner = self.owner;
+        self.run(Box::new(move || owner.load()));
     }
 
     fn run(self: &Rc<Self>, job: Job) {
@@ -139,11 +133,7 @@ impl Controller {
         let controller = self.clone();
         let owner = self.owner;
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(move || match owner {
-                Owner::Vigil => vigil::load(),
-                Owner::Hyprland => hyprland::load(),
-            })
-            .await;
+            let result = gio::spawn_blocking(move || owner.load()).await;
             match result {
                 Ok(Ok(state)) => controller.show(&state),
                 _ => controller.set_sensitive(false),
@@ -159,7 +149,7 @@ impl Controller {
                 row.update(state);
             }
         }
-        if self.owner == Owner::Hyprland {
+        if self.owner != Owner::Vigil {
             return;
         }
         let (title, button) = if let Some(error) = &state.error {
@@ -214,10 +204,12 @@ fn friendly(error: &str) -> String {
 pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     let toasts = adw::ToastOverlay::new();
     let banner = adw::Banner::new("");
-    let vigil = Controller::new(Owner::Vigil, banner.clone(), toasts.clone());
-    // Hyprland applies everything live and never needs the banner.
-    let hyprland = Controller::new(Owner::Hyprland, adw::Banner::new(""), toasts.clone());
-    let in_hyprland = hyprland::available();
+    // Only Vigil can leave changes waiting for a restart.
+    let controllers = Rc::new([
+        Controller::new(Owner::Vigil, banner.clone(), toasts.clone()),
+        Controller::new(Owner::Hyprland, adw::Banner::new(""), toasts.clone()),
+        Controller::new(Owner::Idle, adw::Banner::new(""), toasts.clone()),
+    ]);
 
     let stack = gtk::Stack::new();
     let sidebar = gtk::ListBox::builder()
@@ -226,19 +218,18 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     for page in PAGES {
         let content = adw::PreferencesPage::new();
         for group in page.groups {
-            let unavailable = group.owner == Owner::Hyprland && !in_hyprland;
             let widget = adw::PreferencesGroup::builder()
                 .title(group.title)
-                .description(if unavailable {
-                    "Available in a Hyprland session."
-                } else {
+                .description(if group.owner.available() {
                     group.description
+                } else {
+                    "Available in a Hyprland session."
                 })
                 .build();
-            let controller = match group.owner {
-                Owner::Vigil => &vigil,
-                Owner::Hyprland => &hyprland,
-            };
+            let controller = controllers
+                .iter()
+                .find(|controller| controller.owner == group.owner)
+                .expect("every owner has a controller");
             for setting in group.settings {
                 widget.add(&controller.add(setting));
             }
@@ -301,37 +292,32 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(narrow);
 
-    vigil.load();
-    if in_hyprland {
-        hyprland.load();
-    }
-    {
-        // Files can change behind an open window, so reread them on return.
-        let (vigil, hyprland) = (vigil.clone(), hyprland.clone());
-        window.connect_is_active_notify(move |window| {
-            if window.is_active() {
-                vigil.load();
-                if in_hyprland {
-                    hyprland.load();
-                }
+    let load_all = {
+        let controllers = controllers.clone();
+        move || {
+            for controller in controllers.iter().filter(|c| c.owner.available()) {
+                controller.load();
             }
-        });
-    }
+        }
+    };
+    load_all();
+    // Files can change behind an open window, so reread them on return.
+    window.connect_is_active_notify(move |window| {
+        if window.is_active() {
+            load_all();
+        }
+    });
     window.connect_close_request(move |_| {
-        for controller in [&vigil, &hyprland] {
+        for controller in controllers.iter() {
             // Do not lose a change made just before closing.
             if let Some(timer) = controller.timer.take() {
                 timer.remove();
             }
             let patch = controller.pending.take();
-            if !patch.is_empty() {
-                let result = match controller.owner {
-                    Owner::Vigil => vigil::save(patch),
-                    Owner::Hyprland => hyprland::save(patch),
-                };
-                if let Err(error) = result {
-                    eprintln!("Could not save settings: {error:#}");
-                }
+            if !patch.is_empty()
+                && let Err(error) = controller.owner.save(patch)
+            {
+                eprintln!("Could not save settings: {error:#}");
             }
         }
         glib::Propagation::Proceed
@@ -447,8 +433,8 @@ mod tests {
             .unwrap();
     }
 
-    /// Needs a display and a private XDG_CONFIG_HOME holding vigil/config.toml,
-    /// with `vigil` in PATH. See README.md.
+    /// Needs a display and a private XDG_CONFIG_HOME holding vigil/config.toml and
+    /// hypr/hypridle.defaults.conf, with `vigil` in PATH. See README.md.
     #[test]
     #[ignore]
     fn controls_save_reset_and_report_errors() {
@@ -477,6 +463,17 @@ mod tests {
             assert_eq!(find_stack(&root).visible_child_name().unwrap(), title);
             capture(&window, title);
         }
+
+        // A delay between the listed ones is shown as it is, in order.
+        let screen: adw::ComboRow = find(&root, "Turn off the screen").unwrap();
+        wait(|| screen.is_sensitive(), "the idle delays to load");
+        let model = screen.model().and_downcast::<gtk::StringList>().unwrap();
+        let label = |index| model.string(index).unwrap();
+        let selected = screen.selected();
+        assert_eq!(label(selected), "6 min 20 s");
+        assert_eq!(label(selected - 1), "5 min");
+        assert_eq!(label(selected + 1), "10 min");
+        assert_eq!(label(model.n_items() - 1), "Never");
 
         // Two quick changes become one save, and a list keeps its order.
         suggestions.set_active(!suggestions.is_active());
