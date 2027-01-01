@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Settings
+GenericName=Settings
+Comment=Change the bar, notifications, windows and motion
+Exec=shell-settings
+Icon=io.github.robinp7720.ShellSettings
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=settings;preferences;vigil;bar;notifications;hyprland;gaps;animation;
+StartupNotify=true

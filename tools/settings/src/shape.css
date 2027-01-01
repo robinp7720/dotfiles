@@ -1,0 +1,24 @@
+/* Square geometry shared by the desktop shell. */
+:root {
+  --window-radius: 0px;
+}
+window,
+list,
+row,
+button,
+spinbutton,
+switch,
+switch > slider,
+toast,
+popover > contents {
+  border-radius: 0;
+}
+list.boxed-list,
+list.boxed-list > row:first-child,
+list.boxed-list > row:last-child {
+  border-radius: 0;
+  box-shadow: none;
+}
+list.boxed-list {
+  border: 1px solid alpha(currentColor, 0.15);
+}

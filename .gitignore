@@ -34,6 +34,10 @@ nvim/.netrwhist
 nvim/.tags
 nvim/.stfolder/
 
+# Settings changed on this machine in Desktop Settings
+bar/config.local.toml
+hypr/settings.lua
+
 # Generated Hyprland Lua palette
 hypr/colors.lua
 

@@ -75,6 +75,7 @@ make_setup_fixture() {
     "$repo_root/tools/bar/target/release" \
     "$repo_root/tools/launcher/target/release" \
     "$repo_root/tools/kite/target/release" \
+    "$repo_root/tools/settings/target/release" \
     "$repo_root/tools/tv-mode/target/release" \
     "$repo_root/tools/greeter/target/release" \
     "$repo_root/tools/wallpaper-adapter/target/release" \
@@ -86,6 +87,7 @@ make_setup_fixture() {
     "$repo_root/greetd"
 
   cp -r "$ROOT/tools/kite/data" "$repo_root/tools/kite/data"
+  cp -r "$ROOT/tools/settings/data" "$repo_root/tools/settings/data"
   cp "$ROOT/scripts/setup_common.sh" "$repo_root/scripts/"
   cp "$ROOT/scripts/configure_luma_wallpapers.sh" "$repo_root/scripts/configure_luma_wallpapers.sh"
 
@@ -102,6 +104,8 @@ make_setup_fixture() {
     "$repo_root/tools/bar/Cargo.toml" \
     "$repo_root/tools/launcher/Cargo.toml" \
     "$repo_root/tools/kite/Cargo.toml" \
+    "$repo_root/tools/settings/Cargo.toml" \
+    "$repo_root/tools/settings/target/release/shell-settings" \
     "$repo_root/tools/kite/target/release/kite-mail" \
     "$repo_root/tools/tv-mode/Cargo.toml" \
     "$repo_root/tools/greeter/Cargo.toml" \

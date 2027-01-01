@@ -1,0 +1,28 @@
+/* Roles from Vigil's generated palette; see matugen/UI_STYLE.md. */
+:root {
+  --window-bg-color: @cockpit_shell;
+  --window-fg-color: @cockpit_text;
+  --view-bg-color: @cockpit_shell;
+  --view-fg-color: @cockpit_text;
+  --headerbar-bg-color: @cockpit_shell;
+  --headerbar-fg-color: @cockpit_text;
+  --sidebar-bg-color: @cockpit_panel;
+  --sidebar-fg-color: @cockpit_text;
+  --card-bg-color: @cockpit_panel;
+  --card-fg-color: @cockpit_text;
+  --popover-bg-color: @cockpit_item;
+  --popover-fg-color: @cockpit_text;
+  --dialog-bg-color: @cockpit_panel;
+  --dialog-fg-color: @cockpit_text;
+  --accent-bg-color: @primary;
+  --accent-fg-color: @on_primary;
+  --accent-color: @primary;
+}
+banner > revealer > widget {
+  background: @cockpit_item;
+  color: @cockpit_text;
+}
+toast {
+  background: @cockpit_item_hover;
+  color: @cockpit_text;
+}

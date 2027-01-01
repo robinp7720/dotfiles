@@ -53,6 +53,22 @@ check_profile laptop
 check_profile desktop desktop
 rm "$TEMP_ROOT/hypr/monitors-"{desktop,laptop}.lua
 
+# Machine-local settings load last, so they win over the profile's own input.
+cat > "$TEMP_ROOT/hypr/settings.lua" <<'LUA'
+hl.config({ general = { gaps_in = 9 } })
+hl.config({ decoration = { blur = { enabled = false } } })
+hl.config({ animations = { enabled = false } })
+hl.config({ input = { sensitivity = -0.2 } })
+hl.config({ input = { touchpad = { natural_scroll = false } } })
+LUA
+HYPRLAND_PROFILE=laptop verify "$TEMP_ROOT/hypr/hyprland.lua"
+printf 'hl.config({ general = { gaps_in = "invalid" } })\n' > "$TEMP_ROOT/hypr/settings.lua"
+if HYPRLAND_PROFILE=laptop verify "$TEMP_ROOT/hypr/hyprland.lua" 2>/dev/null; then
+  printf 'hyprland.lua did not load settings.lua.\n' >&2
+  exit 1
+fi
+rm "$TEMP_ROOT/hypr/settings.lua"
+
 # Render a representative palette and check its native Lua types as well.
 python3 - "$ROOT" "$TEMP_ROOT/hypr/colors.lua" <<'PY'
 from pathlib import Path

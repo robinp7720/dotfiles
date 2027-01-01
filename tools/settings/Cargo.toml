@@ -1,0 +1,12 @@
+[package]
+name = "shell-settings"
+version = "0.1.0"
+edition = "2024"
+description = "Settings app for the dotfiles desktop shell"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.8", features = ["v1_7"] }
+anyhow = "1"
+gtk = { package = "gtk4", version = "0.10", features = ["v4_18"] }
+serde_json = "1"
+tempfile = "3"

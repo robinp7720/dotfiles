@@ -92,7 +92,7 @@ for tool in bar launcher; do
   fi
 done
 
-for tool in bar launcher vigil-auth kite tv-mode greeter wallpaper-adapter; do
+for tool in bar launcher vigil-auth kite tv-mode greeter wallpaper-adapter settings; do
   echo "Building $tool (release)"
   cargo build --release --locked --bins \
     --manifest-path "$DIR/tools/$tool/Cargo.toml" \
@@ -136,14 +136,16 @@ link_binary launcher luma-mail-eds
 link_binary kite kite-mail
 link_binary tv-mode tv-mode
 link_binary wallpaper-adapter luma-wallpaper-dotfiles
+link_binary settings shell-settings
 remove_managed_symlink "$HOME/.local/bin/cockpit-bar" "$DIR/tools/bar/target/release/cockpit-bar"
 remove_managed_symlink "$HOME/.local/bin/rofi" "$DIR/scripts/rofi_wrapper.sh"
 
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-kite_id="io.github.robinp7720.Kite"
 mkdir -p "$data_home/applications" "$data_home/icons/hicolor/scalable/apps"
-link_path "$DIR/tools/kite/data/$kite_id.desktop" "$data_home/applications/$kite_id.desktop"
-link_path "$DIR/tools/kite/data/$kite_id.svg" "$data_home/icons/hicolor/scalable/apps/$kite_id.svg"
+for app in kite/data/io.github.robinp7720.Kite settings/data/io.github.robinp7720.ShellSettings; do
+  link_path "$DIR/tools/$app.desktop" "$data_home/applications/${app##*/}.desktop"
+  link_path "$DIR/tools/$app.svg" "$data_home/icons/hicolor/scalable/apps/${app##*/}.svg"
+done
 
 # Link user systemd units
 mkdir -p "$HOME/.config/systemd/user"

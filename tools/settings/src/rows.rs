@@ -1,0 +1,250 @@
+//! One preference row per setting kind.
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use serde_json::{Value, json};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+use crate::setting::{Kind, Setting, State, get, toggle_item};
+
+/// A widget and the function that puts a loaded value into it.
+type Control = (gtk::Widget, Box<dyn Fn(&Value)>);
+
+pub struct Row {
+    pub widget: gtk::Widget,
+    setting: &'static Setting,
+    reset: gtk::Button,
+    show: Box<dyn Fn(&Value)>,
+    /// Set while values come from a backend, so they are not saved again.
+    updating: Rc<Cell<bool>>,
+}
+
+impl Row {
+    pub fn update(&self, state: &State) {
+        self.updating.set(true);
+        if let Some(value) = get(&state.values, self.setting.path) {
+            (self.show)(value);
+        }
+        self.reset
+            .set_visible(get(&state.overrides, self.setting.path).is_some());
+        self.updating.set(false);
+    }
+
+    /// `changed` receives the new value, or null to restore the default.
+    pub fn new(setting: &'static Setting, changed: impl Fn(Value) + 'static) -> Self {
+        let updating = Rc::new(Cell::new(false));
+        let changed: Rc<dyn Fn(Value)> = Rc::new(changed);
+        let send: Rc<dyn Fn(Value)> = {
+            let (updating, changed) = (updating.clone(), changed.clone());
+            Rc::new(move |value| {
+                if !updating.get() {
+                    changed(value);
+                }
+            })
+        };
+        let reset = gtk::Button::builder()
+            .icon_name("edit-undo-symbolic")
+            .tooltip_text("Restore default")
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .css_classes(["flat"])
+            .build();
+        reset.update_property(&[gtk::accessible::Property::Label(&format!(
+            "Restore default for {}",
+            setting.title
+        ))]);
+        reset.connect_clicked(move |_| changed(Value::Null));
+
+        let (widget, show): Control = match &setting.kind {
+            Kind::Switch => {
+                let row = adw::SwitchRow::builder()
+                    .title(setting.title)
+                    .subtitle(setting.subtitle)
+                    .build();
+                row.add_suffix(&reset);
+                row.connect_active_notify(move |row| send(row.is_active().into()));
+                let show = row.clone();
+                (
+                    row.upcast(),
+                    Box::new(move |value| show.set_active(value.as_bool().unwrap_or_default())),
+                )
+            }
+            Kind::Number {
+                min,
+                max,
+                step,
+                digits,
+            } => {
+                let row = adw::SpinRow::with_range(*min, *max, *step);
+                row.set_title(setting.title);
+                row.set_subtitle(setting.subtitle);
+                row.set_digits(*digits);
+                row.add_suffix(&reset);
+                let digits = *digits;
+                row.connect_value_notify(move |row| {
+                    send(if digits == 0 {
+                        json!(row.value().round() as i64)
+                    } else {
+                        // Avoid storing noise such as 0.15000000000000002.
+                        let scale = 10_f64.powi(digits as i32);
+                        json!((row.value() * scale).round() / scale)
+                    });
+                });
+                let (show, max) = (row.clone(), *max);
+                (
+                    row.upcast(),
+                    Box::new(move |value| {
+                        let value = value.as_f64().unwrap_or_default();
+                        // Show a larger hand-written value instead of clamping it.
+                        show.adjustment().set_upper(max.max(value));
+                        show.set_value(value);
+                    }),
+                )
+            }
+            Kind::Choice(choices) => choice_row(setting, &reset, send, {
+                let choices: Vec<_> = choices
+                    .iter()
+                    .map(|(value, label)| (value.to_string(), label.to_string()))
+                    .collect();
+                move || choices.clone()
+            }),
+            Kind::Monitor => choice_row(setting, &reset, send, monitors),
+            Kind::Items(items) => items_row(setting, &reset, send, items),
+        };
+        Self {
+            widget,
+            setting,
+            reset,
+            show,
+            updating,
+        }
+    }
+}
+
+fn monitors() -> Vec<(String, String)> {
+    let Some(display) = gdk::Display::default() else {
+        return Vec::new();
+    };
+    display
+        .monitors()
+        .iter::<gdk::Monitor>()
+        .flatten()
+        .filter_map(|monitor| {
+            let connector = monitor.connector()?.to_string();
+            let label = match monitor.model() {
+                Some(model) if !model.is_empty() => format!("{connector} ({model})"),
+                _ => connector.clone(),
+            };
+            Some((connector, label))
+        })
+        .collect()
+}
+
+fn choice_row(
+    setting: &'static Setting,
+    reset: &gtk::Button,
+    send: Rc<dyn Fn(Value)>,
+    choices: impl Fn() -> Vec<(String, String)> + 'static,
+) -> Control {
+    let row = adw::ComboRow::builder()
+        .title(setting.title)
+        .subtitle(setting.subtitle)
+        .build();
+    row.add_suffix(reset);
+    let values = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let values = values.clone();
+        row.connect_selected_notify(move |row| {
+            let value = values.borrow().get(row.selected() as usize).cloned();
+            if let Some(value) = value {
+                send(value.into());
+            }
+        });
+    }
+    let show = row.clone();
+    (
+        row.upcast(),
+        Box::new(move |value| {
+            let mut choices = choices();
+            let current = value.as_str().unwrap_or_default();
+            if !choices.iter().any(|(value, _)| value == current) {
+                let label = match setting.kind {
+                    Kind::Monitor if current.is_empty() => "Automatic".to_string(),
+                    Kind::Monitor => format!("{current} (disconnected)"),
+                    _ => current.to_string(),
+                };
+                choices.push((current.to_string(), label));
+            }
+            let selected = choices.iter().position(|(value, _)| value == current);
+            let labels: Vec<&str> = choices.iter().map(|(_, label)| label.as_str()).collect();
+            show.set_model(Some(&gtk::StringList::new(&labels)));
+            values.replace(choices.iter().map(|(value, _)| value.clone()).collect());
+            show.set_selected(selected.unwrap_or_default() as u32);
+        }),
+    )
+}
+
+fn items_row(
+    setting: &'static Setting,
+    reset: &gtk::Button,
+    send: Rc<dyn Fn(Value)>,
+    items: &'static [(&'static str, &'static str)],
+) -> Control {
+    let row = adw::ExpanderRow::builder().title(setting.title).build();
+    row.add_suffix(reset);
+    let current = Rc::new(RefCell::new(Vec::<String>::new()));
+    let switches: Vec<_> = items
+        .iter()
+        .map(|(name, label)| {
+            let switch = adw::SwitchRow::builder().title(*label).build();
+            let (current, send) = (current.clone(), send.clone());
+            switch.connect_active_notify(move |switch| {
+                let order: Vec<&str> = items.iter().map(|(name, _)| *name).collect();
+                let next = toggle_item(&current.borrow(), &order, name, switch.is_active());
+                // Equal while showing a loaded value, which `send` ignores anyway.
+                if next != *current.borrow() {
+                    current.replace(next.clone());
+                    send(next.into());
+                }
+            });
+            row.add_row(&switch);
+            (*name, switch)
+        })
+        .collect();
+    let show = row.clone();
+    (
+        row.upcast(),
+        Box::new(move |value| {
+            let names: Vec<String> = value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|name| name.as_str().map(str::to_string))
+                .collect();
+            current.replace(names.clone());
+            for (name, switch) in &switches {
+                switch.set_active(names.iter().any(|item| item == name));
+            }
+            show.set_subtitle(&format!("{} shown", names.len()));
+        }),
+    )
+}
+
+pub fn tool_row(tool: &'static crate::pages::Tool) -> Option<adw::ActionRow> {
+    glib::find_program_in_path(tool.command[0])?;
+    let row = adw::ActionRow::builder()
+        .title(tool.title)
+        .subtitle(tool.subtitle)
+        .activatable(true)
+        .build();
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.connect_activated(|row| {
+        let arguments: Vec<_> = tool.command.iter().map(std::ffi::OsStr::new).collect();
+        if let Err(error) = gio::Subprocess::newv(&arguments, gio::SubprocessFlags::NONE) {
+            row.set_subtitle(&format!("Could not open: {}", error.message()));
+        }
+    });
+    Some(row)
+}

@@ -69,7 +69,7 @@ elif name == 'cargo':
     tool = manifest.parent.name
     if os.environ.get('SETUP_TEST_FAIL') == tool:
         sys.exit(17)
-    for binary in {'bar': ['vigil'], 'vigil-auth': ['vigil-auth'], 'kite': ['kite-mail'], 'launcher': ['Luma', 'luma-mail-eds'], 'tv-mode': ['tv-mode'], 'greeter': ['shell-greeter'], 'wallpaper-adapter': ['luma-wallpaper-dotfiles']}[tool]:
+    for binary in {'bar': ['vigil'], 'vigil-auth': ['vigil-auth'], 'kite': ['kite-mail'], 'launcher': ['Luma', 'luma-mail-eds'], 'tv-mode': ['tv-mode'], 'greeter': ['shell-greeter'], 'wallpaper-adapter': ['luma-wallpaper-dotfiles'], 'settings': ['shell-settings']}[tool]:
         output = target / 'release' / binary
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text('#!/usr/bin/env bash\nexit 0\n')
@@ -143,12 +143,13 @@ def check(failure='', missing_submodule='', upgrade=False):
             (repo / 'scripts' / script).touch()
         (repo / 'zshrc').touch()
         (home / '.zshrc').write_text('original shell config\n')
-        for tool in ('bar', 'launcher', 'vigil-auth', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'hypr-swipe-events', 'hymission'):
+        for tool in ('bar', 'launcher', 'vigil-auth', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'settings', 'hypr-swipe-events', 'hymission'):
             directory = repo / 'tools' / tool
             directory.mkdir(parents=True)
             if tool != missing_submodule and tool != 'hypr-swipe-events':
                 (directory / ('CMakeLists.txt' if tool == 'hymission' else 'Cargo.toml')).touch()
-        shutil.copytree(root / 'tools/kite/data', repo / 'tools/kite/data')
+        for tool in ('kite', 'settings'):
+            shutil.copytree(root / 'tools' / tool / 'data', repo / 'tools' / tool / 'data')
         plugins = base / 'data/hyprland/plugins'
         if upgrade or failure:
             plugins.mkdir(parents=True)
@@ -196,14 +197,15 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert not (home / '.local/bin/tpm-fido').exists()
         else:
             assert result.returncode == 0, result.stderr
-            for binary in ('vigil', 'vigil-auth', 'Luma', 'luma-mail-eds', 'kite-mail', 'tv-mode', 'luma-wallpaper-dotfiles', 'hymission-search-input'):
+            for binary in ('vigil', 'vigil-auth', 'Luma', 'luma-mail-eds', 'kite-mail', 'tv-mode', 'luma-wallpaper-dotfiles', 'shell-settings', 'hymission-search-input'):
                 assert (home / '.local/bin' / binary).is_file(), binary
             for name, tool in [('vigil', 'bar'), ('tv-mode', 'tv-mode')]:
                 assert (home / '.local/bin' / name).resolve() == repo / 'tools' / tool / 'target/release' / name
                 assert (home / '.config' / name).resolve() == repo / tool
             for folder, suffix in [('applications', 'desktop'), ('icons/hicolor/scalable/apps', 'svg')]:
-                asset = base / 'data' / folder / f'io.github.robinp7720.Kite.{suffix}'
-                assert asset.is_file() and asset.resolve() == repo / 'tools/kite/data' / asset.name
+                for tool, name in [('kite', 'Kite'), ('settings', 'ShellSettings')]:
+                    asset = base / 'data' / folder / f'io.github.robinp7720.{name}.{suffix}'
+                    assert asset.is_file() and asset.resolve() == repo / 'tools' / tool / 'data' / asset.name
             assert (home / '.config/Luma/style.css').is_file()
             assert (home / '.config/Luma/style.css').resolve() == repo / 'Luma/style.css'
             assert (plugins / 'hypr-swipe-events.so').is_file()
@@ -211,7 +213,7 @@ def check(failure='', missing_submodule='', upgrade=False):
             assert (plugins / 'login-background.so.abi').read_text() == 'test-abi\n'
             assert (plugins / 'hymission.so').read_text() == 'built overview'
             assert (plugins / 'hymission.so.abi').read_text() == 'test-abi\n'
-            assert len([line for line in commands if line.startswith('cargo ')]) == 7
+            assert len([line for line in commands if line.startswith('cargo ')]) == 8
             assert commands.count('systemctl --user enable --now gcr-ssh-agent.socket') == 1
             assert (home / '.local/bin/tpm-fido').resolve() == repo / 'tools/tpm-fido/tpm-fido'
             assert (home / '.local/bin/tpm-fido').read_text() == 'built authenticator'
@@ -262,7 +264,7 @@ check()
 check(upgrade=True)
 for submodule in ('bar', 'launcher', 'hymission', 'tpm-fido'):
     check(missing_submodule=submodule)
-for failure in ('bar', 'launcher', 'vigil-auth', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'login-background', 'hymission', 'hypr-swipe-events', 'tpm-fido'):
+for failure in ('bar', 'launcher', 'vigil-auth', 'kite', 'tv-mode', 'greeter', 'wallpaper-adapter', 'settings', 'login-background', 'hymission', 'hypr-swipe-events', 'tpm-fido'):
     check(failure=failure)
 print('Setup builds every tool, initializes missing submodules, and preserves installation on build failure.')
 PY
