@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Promote the running, tested UKI. Leave the ESP image untouched until a kernel update.
+# Promote the running, tested UKI. Leave the UKI untouched until a kernel update.
 set -euo pipefail
 export PATH=/usr/bin LC_ALL=C
 umask 077
@@ -8,6 +8,7 @@ id=arch-odyssey-static.efi
 image=/boot/EFI/Linux/$id
 previous=arch-odyssey.efi
 preset=/etc/mkinitcpio.d/linux.preset
+conf=/boot/loader/loader.conf
 assets=/usr/local/share/odyssey-static
 hook=/etc/initcpio/install/static_handoff
 backup=/var/backups/odyssey-static
@@ -33,7 +34,12 @@ check_boot() {
 check_boot "$previous"
 work=$(mktemp -d /var/tmp/odyssey-static.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
-sha256sum "$image" "/boot/EFI/Linux/$previous" /boot/EFI/{Linux,Recovery}/arch-linux.efi /boot/loader/loader.conf /etc/kernel/cmdline > "$work/keep.sha256"
+sha256sum "$image" "/boot/EFI/Linux/$previous" /boot/EFI/{Linux,Recovery}/arch-linux.efi /etc/kernel/cmdline > "$work/keep.sha256"
+# Keep a disk default even if firmware settings are lost.
+cp "$conf" "$work/loader.conf"
+test "$(grep -Ec '^[[:space:]]*default[[:space:]]' "$work/loader.conf")" = 1
+sed -E "s/^default[[:space:]]+arch-linux[.]efi$/default $id/" "$work/loader.conf" > "$work/new.conf"
+grep -Fxq "default $id" "$work/new.conf"
 mkdir "$work"/{trial,probe}
 (cd "$work/trial"; lsinitcpio -x "$image")
 files="$work/trial/usr/lib/odyssey"
@@ -56,11 +62,16 @@ grep -Fxq 'PRESETS=(static)' "$work/probe.preset"
 grep -Fxq "static_uki=\"$work/update.efi\"" "$work/probe.preset"
 install -d -m700 "$backup"
 cp -p "$preset" "$backup/linux.preset"
-cp "$work/keep.sha256" "$backup/"
+cp "$work/keep.sha256" "$work/loader.conf" "$backup/"
 rollback() {
   set +e
   echo 'Reverting incomplete static setup.' >&2
   if [[ -e "$work/selecting" ]]; then bootctl set-default "$previous"; fi
+  if [[ -e "$work/disk-default" ]]; then
+    cp "$backup/loader.conf" "$tmp" && mv -f "$tmp" "$conf"
+    sync -f /boot
+  fi
+  if [[ -n ${tmp:-} ]]; then rm -f -- "$tmp"; fi
   if [[ -e "$work/publishing" ]]; then cp -p "$backup/linux.preset" "$preset"; fi
   rm -f -- "$hook" "$preset.static"
   mv "$backup" "$backup.failed-$(date +%s)"
@@ -113,10 +124,18 @@ install -m644 "$work/linux.preset" "$preset.static"
 touch "$work/publishing"
 mv "$preset.static" "$preset"
 cmp "$work/linux.preset" "$preset"
+cmp "$backup/loader.conf" "$conf"
+tmp=$(mktemp /boot/loader/.static.XXXXXXXX)
+cp "$work/new.conf" "$tmp"
+cmp "$work/new.conf" "$tmp"
+touch "$work/disk-default"
+mv -f "$tmp" "$conf"
+sync -f /boot
+cmp "$work/new.conf" "$conf"
 touch "$work/selecting"
 bootctl set-default "$id"
 check_boot "$id"
 sha256sum -c "$work/keep.sha256"
-sha256sum "$preset" "$hook" "$assets/"{cmdline,opening.bmp,os-release} "$assets/files/"* > "$backup/installed.sha256"
+sha256sum "$conf" "$preset" "$hook" "$assets/"{cmdline,opening.bmp,os-release} "$assets/files/"* > "$backup/installed.sha256"
 trap 'rm -rf -- "$work"' EXIT
 echo 'Verified static default, preset rebuild, greeter access, unchanged Angular and recovery images.'
