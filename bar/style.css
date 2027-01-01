@@ -1144,6 +1144,45 @@ window.control-center-window scale:focus-visible {
   border-radius: 0;
 }
 
+/* Wi-Fi rows, options and the sign-in form share the Bluetooth device styles. */
+.network-form passwordentry {
+  min-height: 38px;
+  padding: 0 11px;
+  color: @cockpit_text;
+  background: mix(@cockpit_panel, @cockpit_shell, 0.58);
+  border: 0;
+  border-radius: 0;
+}
+
+.network-form .primary-action,
+.network-form .compact-action {
+  min-height: 32px;
+  padding: 2px 14px;
+}
+
+.network-choice:checked {
+  color: @primary;
+}
+
+.network-warning {
+  font-size: 12px;
+}
+
+.network-locked {
+  color: @cockpit_muted;
+  -gtk-icon-size: 12px;
+}
+
+.network-options-button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.bluetooth-device-row.network-vpn-row {
+  padding: 4px 14px 4px 10px;
+}
+
 .media-card {
   min-height: 140px;
   padding: 0;
@@ -2389,6 +2428,7 @@ window.control-center-window button.control-close,
 window.control-center-window button.control-back,
 window.control-center-window button.tile-action,
 window.control-center-window button.suggestion-card-dismiss,
+window.control-center-window button.network-options-button,
 window.control-center-window button.bluetooth-forget-button {
   background: transparent;
   color: @cockpit_muted;
@@ -2397,6 +2437,7 @@ window.control-center-window button.control-close:hover,
 window.control-center-window button.control-back:hover,
 window.control-center-window button.tile-action:hover,
 window.control-center-window button.suggestion-card-dismiss:hover,
+window.control-center-window button.network-options-button:hover,
 window.control-center-window button.bluetooth-forget-button:hover {
   background: mix(@cockpit_shell, @cockpit_text, 0.10);
   color: @cockpit_text;
@@ -2525,6 +2566,26 @@ window.control-center-window button.control-footer {
 window.control-center-window button.control-footer:hover {
   color: @primary;
   background: transparent;
+}
+window.control-center-window .network-form button.primary-action:not(:disabled) {
+  color: @on_primary;
+  background: @primary;
+}
+window.control-center-window .network-form button.primary-action:not(:disabled) label {
+  color: @on_primary;
+}
+window.control-center-window .network-form button.primary-action:hover:not(:disabled) {
+  background: mix(@primary, @cockpit_text, 0.10);
+}
+window.control-center-window .network-form label.bluetooth-error {
+  color: mix(@error, @cockpit_text, 0.25);
+}
+window.control-center-window .network-form label.network-warning {
+  color: @tertiary;
+}
+window.control-center-window button.network-choice:checked {
+  background: mix(@cockpit_shell, @primary, 0.12);
+  box-shadow: inset 0 -2px @primary;
 }
 window.control-center-window button.power-profile-option.selected {
   background: mix(@cockpit_shell, @primary, 0.12);
