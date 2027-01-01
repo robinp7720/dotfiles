@@ -148,3 +148,7 @@ fi
 path+=("$HOME/.lmstudio/bin")
 # End of LM Studio CLI section
 
+
+
+# Added by Antigravity CLI installer
+export PATH="/home/robin/.local/bin:$PATH"
