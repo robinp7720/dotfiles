@@ -105,7 +105,7 @@ fn run_shell(
         decoder_socket,
         decoder_ready: false,
         exiting: false,
-        state: json!({"displayMode":display_mode,"preview":preview,"controller":"Keyboard & remote","playing":false,"nativePlayer":true,"playerView":false,"playback":{},"activeApp":"","holdProgress":0,"theme":theme(),"reducedMotion":std::env::var("TV_MODE_REDUCED_MOTION").is_ok_and(|v|v=="1")}),
+        state: json!({"displayMode":display_mode,"preview":preview,"controller":"Keyboard & remote","playing":false,"nativePlayer":true,"playerView":false,"playback":{},"activeApp":"","holdProgress":0,"theme":theme(),"reducedMotion":crate::config::reduced_motion()}),
         dirty: true,
         inputs: vec![],
         window: String::new(),

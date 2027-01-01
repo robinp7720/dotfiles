@@ -19,7 +19,7 @@ pub struct Transition(Child);
 
 impl Transition {
     pub fn begin() -> Option<Self> {
-        if std::env::var("TV_MODE_REDUCED_MOTION").is_ok_and(|value| value == "1") {
+        if crate::config::reduced_motion() {
             return None;
         }
         let child = Command::new(std::env::current_exe().ok()?)

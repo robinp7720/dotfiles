@@ -174,6 +174,17 @@ fn default_performance() -> String {
     "performance".to_string()
 }
 
+/// `TV_MODE_REDUCED_MOTION`, or else the desktop's animation setting.
+pub fn reduced_motion() -> bool {
+    match std::env::var("TV_MODE_REDUCED_MOTION") {
+        Ok(value) => value == "1",
+        Err(_) => std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .output()
+            .is_ok_and(|output| output.stdout.starts_with(b"false")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

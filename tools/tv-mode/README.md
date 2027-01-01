@@ -57,8 +57,9 @@ rendered TV Home frame releases it with a 320 ms fade while Home arrives with a
 small 12 px slide. HDMI resynchronization can still briefly blank the TV itself.
 The curtain never takes focus or pointer input; startup rollback or a lost owner
 releases it, with a 15-second safety limit if the shell never renders. Missing
-transition support falls back to the normal startup path. `TV_MODE_REDUCED_MOTION=1`
-skips the handoff animation; the desktop fade also respects GTK's animation setting.
+transition support falls back to the normal startup path. The handoff
+animation is skipped with **Reduce motion** in Desktop Settings or
+`TV_MODE_REDUCED_MOTION=1`; the desktop fade also respects GTK's animation setting.
 
 Steam startup remains in the gaming profile while its launcher updates; a
 temporary updater window closing does not count as leaving Big Picture.
@@ -216,7 +217,8 @@ in 280 ms, and artwork crossfades in 600 ms. The navigation rail, playback menus
 intro/next-episode actions, keyboard, tooltips and notices have short, reversible
 entrance and exit transitions. Closing panels stop accepting input immediately.
 Settings → Motion disables motion and finishes active transitions immediately for the
-current session; `TV_MODE_REDUCED_MOTION=1` selects it at startup.
+current session. It starts from **Reduce motion** in Desktop Settings (GNOME's
+`enable-animations`), unless `TV_MODE_REDUCED_MOTION` is `1` or `0`.
 
 ```bash
 cargo test --manifest-path tools/tv-mode/Cargo.toml
