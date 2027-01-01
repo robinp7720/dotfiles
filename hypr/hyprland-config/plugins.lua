@@ -99,11 +99,12 @@ local settings = {
         max_preview_scale = 0.95,
         workspace_overview_max_preview_scale = 0.95,
         min_slot_scale = 0.10,
-        natural_scale_flex = 0.22,
-        layout_engine = "grid",
-        layout_scale_weight = 1.0,
-        layout_space_weight = 0.10,
-        expand_selected_window = 1,
+        -- Previews keep the arrangement the windows have on the desktop. Views
+        -- spanning workspaces show one miniature per workspace, in order.
+        layout_engine = "natural",
+        layout_engine_all = "thumbnail",
+        -- Just enough to mark the selection without pushing neighbours around.
+        selected_expand_scale = 1.03,
         overview_focus_follows_mouse = 1,
         multi_workspace_sort_recent_first = 1,
         -- Swipe down for the current workspace, up for the whole monitor.
