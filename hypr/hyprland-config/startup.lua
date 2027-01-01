@@ -11,15 +11,6 @@ end
 hl.env("BROWSER", "firefox")
 hl.env("SSH_AUTH_SOCK", assert(os.getenv("XDG_RUNTIME_DIR"), "XDG_RUNTIME_DIR is required") .. "/gcr/ssh")
 
--- nwg-displays and the mode scripts write this watched Lua module.
-local monitors = io.open(dir .. "../monitors.lua", "r")
-if monitors then
-    monitors:close()
-    require(dir .. "../monitors.lua")
-else
-    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
-end
-
 -- A config reload during a cast must preserve the negotiated output mode.
 local cast = io.open(os.getenv("XDG_RUNTIME_DIR") .. "/vigil-cast/mode", "r")
 if cast then
